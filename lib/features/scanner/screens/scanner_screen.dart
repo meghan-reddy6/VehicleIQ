@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+import 'package:camera/camera.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../controllers/scanner_controller.dart';
+import 'diagnostics_screen.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+class ScannerScreen extends ConsumerStatefulWidget {
+  const ScannerScreen({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<ScannerScreen> createState() => _ScannerScreenState();
+}
+
+class _ScannerScreenState extends ConsumerState<ScannerScreen> {
+  CameraController? _cameraController;
+  List<CameraDescription>? _cameras;
+  bool _isCameraInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCamera();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(scannerControllerProvider.notifier).startScanner();
+    });
+  }
+
+  Future<void> _initCamera() async {
+    final status = await Permission.camera.request();
+    if (status.isGranted) {
+      _cameras = await availableCameras();
+      if (_cameras != null && _cameras!.isNotEmpty) {
+        _cameraController = CameraController(
+          _cameras![0],
+          ResolutionPreset.medium,
+          enableAudio: false,
+          imageFormatGroup: ImageFormatGroup.yuv420,
+        );
+
+        await _cameraController!.initialize();
+        if (!mounted) return;
+
+        setState(() {
+          _isCameraInitialized = true;
+        });
+
+        _cameraController!.startImageStream((CameraImage image) {
+          ref.read(scannerControllerProvider.notifier).processCameraFrame(image);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _cameraController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scannerState = ref.watch(scannerControllerProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Scanner'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.bug_report),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const DiagnosticsScreen()),
+              );
+            },
+          )
+        ],
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Camera Preview
+          if (_isCameraInitialized && _cameraController != null)
+            CameraPreview(_cameraController!)
+          else
+            const Center(child: CircularProgressIndicator()),
+            
+          // Dynamic Bounding Box
+          if (scannerState.latestDetection != null)
+            Positioned(
+              // Simple scaling approximation for prototype
+              left: scannerState.latestDetection!.x * (MediaQuery.of(context).size.width / 480), // assuming 480 width cam
+              top: scannerState.latestDetection!.y * (MediaQuery.of(context).size.height / 640),
+              child: Container(
+                width: scannerState.latestDetection!.width * (MediaQuery.of(context).size.width / 480),
+                height: scannerState.latestDetection!.height * (MediaQuery.of(context).size.height / 640),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.yellowAccent, width: 3),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Container(
+                    color: Colors.black54,
+                    padding: const EdgeInsets.all(2),
+                    child: Text(
+                      '${(scannerState.latestDetection!.confidence * 100).toStringAsFixed(0)}%',
+                      style: const TextStyle(color: Colors.yellowAccent, fontSize: 10),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            
+          // Static Center Guide (optional, can keep as a hint)
+          Center(
+            child: Container(
+              width: 300,
+              height: 200,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.green.withOpacity(0.3), width: 2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: scannerState.isProcessing 
+                  ? const Align(
+                      alignment: Alignment.bottomCenter,
+                      child: LinearProgressIndicator(color: Colors.green),
+                    )
+                  : null,
+            ),
+          ),
+          
+          // Result Dialog Overlay
+          if (scannerState.lastLogResult != null)
+            Container(
+              color: Colors.black54,
+              child: Center(
+                child: Card(
+                  margin: const EdgeInsets.all(32),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          scannerState.isUnknown ? Icons.warning : Icons.check_circle,
+                          color: scannerState.isUnknown ? Colors.orange : Colors.green,
+                          size: 64,
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: scannerState.isUnknown ? Colors.red.withOpacity(0.2) : Colors.green.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            scannerState.isUnknown ? 'UNKNOWN VEHICLE ⚠' : 'REGISTERED VEHICLE ✓',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: scannerState.isUnknown ? Colors.red[800] : Colors.green[800],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Text('Vehicle Number: ${scannerState.lastLogResult!.vehicleNumber}',
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        if (!scannerState.isUnknown) ...[
+                          Text('Owner Name: ${scannerState.lastLogResult!.ownerName ?? "-"}',
+                              style: const TextStyle(fontSize: 16)),
+                          Text('Employee ID: ${scannerState.lastLogResult!.employeeId ?? "-"}',
+                              style: const TextStyle(fontSize: 16)),
+                        ],
+                        const SizedBox(height: 8),
+                        Text('Scan Date: ${scannerState.lastLogResult!.scanDate}',
+                            style: const TextStyle(fontSize: 14, color: Colors.grey)),
+                        const SizedBox(height: 16),
+                        
+                        // Performance Metrics
+                        if (scannerState.latestDetection != null)
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.grey[200],
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Column(
+                              children: [
+                                const Text('AI Performance Metrics', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                Text('Detection: ${scannerState.latestDetection!.inferenceTimeMs}ms', style: const TextStyle(fontSize: 11)),
+                                if (scannerState.latestDetection!.ocrTimeMs != null)
+                                  Text('OCR + Preprocess: ${scannerState.latestDetection!.ocrTimeMs}ms', style: const TextStyle(fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          
+                        const SizedBox(height: 24),
+                        ElevatedButton(
+                          onPressed: () {
+                            ref.read(scannerControllerProvider.notifier).clearResult();
+                          },
+                          child: const Text('Continue Scanning'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

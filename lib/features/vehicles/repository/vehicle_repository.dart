@@ -1,0 +1,72 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sqflite/sqflite.dart';
+import '../../../core/database/database_helper.dart';
+import '../models/vehicle_model.dart';
+import '../../history/models/scan_log_model.dart';
+
+final vehicleRepositoryProvider = Provider<VehicleRepository>((ref) {
+  return VehicleRepository();
+});
+
+class VehicleRepository {
+  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+
+  Future<int> insertVehicle(Vehicle vehicle) async {
+    Database db = await _dbHelper.database;
+    return await db.insert(
+      DatabaseHelper.tableVehicles,
+      vehicle.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Vehicle>> getVehicles() async {
+    Database db = await _dbHelper.database;
+    List<Map<String, dynamic>> maps = await db.query(DatabaseHelper.tableVehicles);
+    return List.generate(maps.length, (i) {
+      return Vehicle.fromMap(maps[i]);
+    });
+  }
+
+  Future<Vehicle?> getVehicleByNumber(String vehicleNumber) async {
+    Database db = await _dbHelper.database;
+    List<Map<String, dynamic>> maps = await db.query(
+      DatabaseHelper.tableVehicles,
+      where: 'vehicle_number = ?',
+      whereArgs: [vehicleNumber],
+    );
+    if (maps.isNotEmpty) {
+      return Vehicle.fromMap(maps.first);
+    }
+    return null;
+  }
+
+  Future<int> deleteVehicle(int id) async {
+    Database db = await _dbHelper.database;
+    return await db.delete(
+      DatabaseHelper.tableVehicles,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // Scan Logs
+  Future<int> insertScanLog(ScanLog log) async {
+    Database db = await _dbHelper.database;
+    return await db.insert(
+      DatabaseHelper.tableScanLogs,
+      log.toMap(),
+    );
+  }
+
+  Future<List<ScanLog>> getScanLogs() async {
+    Database db = await _dbHelper.database;
+    List<Map<String, dynamic>> maps = await db.query(
+      DatabaseHelper.tableScanLogs,
+      orderBy: 'id DESC',
+    );
+    return List.generate(maps.length, (i) {
+      return ScanLog.fromMap(maps[i]);
+    });
+  }
+}
