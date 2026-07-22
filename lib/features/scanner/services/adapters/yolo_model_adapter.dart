@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
@@ -32,7 +33,9 @@ class YoloModelAdapter implements ModelAdapter {
       _inputHeight = config['input_height'] ?? 320;
 
       try {
-        _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite');
+        final options = InterpreterOptions();
+        options.threads = 4;
+        _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite', options: options);
         _isolateInterpreter = await IsolateInterpreter.create(address: _interpreter!.address);
       } catch (e) {
         print("YOLO Model file missing or invalid. Operating in mock mode. Error: $e");

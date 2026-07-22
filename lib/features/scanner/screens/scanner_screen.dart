@@ -3,6 +3,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/scanner_controller.dart';
 import 'diagnostics_screen.dart';
+import '../widgets/manual_search_dialog.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class ScannerScreen extends ConsumerStatefulWidget {
@@ -12,7 +13,7 @@ class ScannerScreen extends ConsumerStatefulWidget {
   ConsumerState<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends ConsumerState<ScannerScreen> {
+class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindingObserver {
   CameraController? _cameraController;
   List<CameraDescription>? _cameras;
   bool _isCameraInitialized = false;
@@ -20,10 +21,27 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initCamera();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(scannerControllerProvider.notifier).startScanner();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+      return;
+    }
+    
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _cameraController?.stopImageStream().catchError((_) {});
+      _cameraController?.dispose();
+      _cameraController = null;
+      setState(() => _isCameraInitialized = false);
+    } else if (state == AppLifecycleState.resumed) {
+      _initCamera();
+    }
   }
 
   Future<void> _initCamera() async {
@@ -55,6 +73,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_cameraController?.value.isStreamingImages ?? false) {
       try {
         _cameraController?.stopImageStream();
@@ -209,6 +228,18 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
               ),
             ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (context) => const ManualSearchDialog(),
+          );
+        },
+        icon: const Icon(Icons.search),
+        label: const Text('Manual Search'),
+        backgroundColor: Colors.blueAccent,
       ),
     );
   }

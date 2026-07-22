@@ -87,7 +87,7 @@ class ScannerController extends StateNotifier<ScannerState> {
   
   // Frame Throttling
   int _frameCount = 0;
-  static const int framesToSkip = 30;
+  static const int framesToSkip = 5;
   int _lastFrameTimestamp = 0;
 
   // Duplicate Prevention
@@ -111,6 +111,37 @@ class ScannerController extends StateNotifier<ScannerState> {
 
   void stopScanner() {
     _scannerActive = false;
+  }
+
+  /// Triggers a verification flow for a manually entered license plate.
+  Future<void> verifyManualEntry(String manualPlate) async {
+    _scannerActive = false; // Pause scanner
+    state = state.copyWith(isProcessing: true, clearDetection: true, clearLog: true);
+    
+    // Simulate slight delay for UI feedback
+    await Future.delayed(const Duration(milliseconds: 300));
+
+    final vehicle = await _repository.getVehicleByNumber(manualPlate);
+    final isUnknown = (vehicle == null);
+
+    final log = ScanLog(
+      vehicleNumber: manualPlate,
+      scanDate: DateFormat('dd-MM-yyyy HH:mm:ss').format(DateTime.now()),
+      ownerName: vehicle?.ownerName,
+      employeeId: vehicle?.employeeId,
+      scanResult: isUnknown ? 'UNKNOWN' : 'REGISTERED',
+    );
+
+    await _repository.insertScanLog(log);
+    
+    // Refresh history
+    _ref.read(historyControllerProvider.notifier).loadLogs();
+
+    state = state.copyWith(
+      isProcessing: false,
+      lastLogResult: log,
+      isUnknown: isUnknown,
+    );
   }
 
   void clearResult() {
