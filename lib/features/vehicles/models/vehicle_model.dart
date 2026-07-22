@@ -3,6 +3,7 @@ class Vehicle {
   final String vehicleNumber;
   final String? ownerName;
   final String? employeeId;
+  final String? vehicleType;
   final String status;
   final String createdDate;
 
@@ -11,6 +12,7 @@ class Vehicle {
     required this.vehicleNumber,
     this.ownerName,
     this.employeeId,
+    this.vehicleType,
     required this.status,
     required this.createdDate,
   });
@@ -21,6 +23,7 @@ class Vehicle {
       'vehicle_number': vehicleNumber,
       'owner_name': ownerName,
       'employee_id': employeeId,
+      'vehicle_type': vehicleType,
       'status': status,
       'created_date': createdDate,
     };
@@ -32,6 +35,7 @@ class Vehicle {
       vehicleNumber: map['vehicle_number'],
       ownerName: map['owner_name'],
       employeeId: map['employee_id'],
+      vehicleType: map['vehicle_type'],
       status: map['status'] ?? 'Active',
       createdDate: map['created_date'],
     );

@@ -20,6 +20,16 @@ class VehicleRepository {
     );
   }
 
+  Future<int> updateVehicle(Vehicle vehicle) async {
+    Database db = await _dbHelper.database;
+    return await db.update(
+      DatabaseHelper.tableVehicles,
+      vehicle.toMap(),
+      where: 'id = ?',
+      whereArgs: [vehicle.id],
+    );
+  }
+
   Future<List<Vehicle>> getVehicles() async {
     Database db = await _dbHelper.database;
     List<Map<String, dynamic>> maps = await db.query(DatabaseHelper.tableVehicles);

@@ -64,12 +64,14 @@ class ScannerState {
     bool? isUnknown,
     DetectionResult? latestDetection,
     DiagnosticsData? diagnostics,
+    bool clearLog = false,
+    bool clearDetection = false,
   }) {
     return ScannerState(
       isProcessing: isProcessing ?? this.isProcessing,
-      lastLogResult: lastLogResult ?? this.lastLogResult,
+      lastLogResult: clearLog ? null : (lastLogResult ?? this.lastLogResult),
       isUnknown: isUnknown ?? this.isUnknown,
-      latestDetection: latestDetection ?? this.latestDetection,
+      latestDetection: clearDetection ? null : (latestDetection ?? this.latestDetection),
       diagnostics: diagnostics ?? this.diagnostics,
     );
   }
@@ -85,7 +87,7 @@ class ScannerController extends StateNotifier<ScannerState> {
   
   // Frame Throttling
   int _frameCount = 0;
-  static const int framesToSkip = 5;
+  static const int framesToSkip = 30;
   int _lastFrameTimestamp = 0;
 
   // Duplicate Prevention
@@ -99,7 +101,12 @@ class ScannerController extends StateNotifier<ScannerState> {
     _scannerActive = true;
     _frameCount = 0;
     _lastFrameTimestamp = DateTime.now().millisecondsSinceEpoch;
-    state = state.copyWith(lastLogResult: null, isProcessing: false, isUnknown: false, latestDetection: null);
+    state = state.copyWith(
+      isProcessing: false, 
+      isUnknown: false, 
+      clearLog: true, 
+      clearDetection: true
+    );
   }
 
   void stopScanner() {
@@ -137,6 +144,8 @@ class ScannerController extends StateNotifier<ScannerState> {
       final DetectionResult? detection = await _aiEngine.processFrame(image);
       final int processEndTime = DateTime.now().millisecondsSinceEpoch;
       final int totalTime = processEndTime - processStartTime;
+      
+      print('SCANNER_DEBUG: detection is ${detection != null ? 'FOUND (x:${detection.x}, y:${detection.y}, w:${detection.width}, h:${detection.height}, conf:${detection.confidence}, text:${detection.recognizedText})' : 'NULL'}');
       
       // Update Diagnostics
       final diag = DiagnosticsData(

@@ -1,0 +1,5 @@
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.** { *; }
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn org.tensorflow.lite.**

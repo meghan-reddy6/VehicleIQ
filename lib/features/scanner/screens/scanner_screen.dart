@@ -46,6 +46,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         });
 
         _cameraController!.startImageStream((CameraImage image) {
+          if (!mounted) return;
           ref.read(scannerControllerProvider.notifier).processCameraFrame(image);
         });
       }
@@ -54,6 +55,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
   @override
   void dispose() {
+    if (_cameraController?.value.isStreamingImages ?? false) {
+      try {
+        _cameraController?.stopImageStream();
+      } catch (e) {
+        // ignore
+      }
+    }
     _cameraController?.dispose();
     super.dispose();
   }
@@ -87,14 +95,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
             const Center(child: CircularProgressIndicator()),
             
           // Dynamic Bounding Box
-          if (scannerState.latestDetection != null)
+          if (scannerState.latestDetection != null && _cameraController != null)
             Positioned(
-              // Simple scaling approximation for prototype
-              left: scannerState.latestDetection!.x * (MediaQuery.of(context).size.width / 480), // assuming 480 width cam
-              top: scannerState.latestDetection!.y * (MediaQuery.of(context).size.height / 640),
+              left: scannerState.latestDetection!.x * (MediaQuery.of(context).size.width / (_cameraController!.value.previewSize?.height ?? 1080.0)), 
+              top: scannerState.latestDetection!.y * (MediaQuery.of(context).size.height / (_cameraController!.value.previewSize?.width ?? 1920.0)),
               child: Container(
-                width: scannerState.latestDetection!.width * (MediaQuery.of(context).size.width / 480),
-                height: scannerState.latestDetection!.height * (MediaQuery.of(context).size.height / 640),
+                width: scannerState.latestDetection!.width * (MediaQuery.of(context).size.width / (_cameraController!.value.previewSize?.height ?? 1080.0)),
+                height: scannerState.latestDetection!.height * (MediaQuery.of(context).size.height / (_cameraController!.value.previewSize?.width ?? 1920.0)),
                 decoration: BoxDecoration(
                   border: Border.all(color: Colors.yellowAccent, width: 3),
                   borderRadius: BorderRadius.circular(8),
@@ -113,23 +120,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
               ),
             ),
             
-          // Static Center Guide (optional, can keep as a hint)
-          Center(
-            child: Container(
-              width: 300,
-              height: 200,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.green.withOpacity(0.3), width: 2),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: scannerState.isProcessing 
-                  ? const Align(
-                      alignment: Alignment.bottomCenter,
-                      child: LinearProgressIndicator(color: Colors.green),
-                    )
-                  : null,
+          // (Removed static center guide to avoid confusion with AI bounding box)
+          // Show processing indicator at the bottom if processing
+          if (scannerState.isProcessing)
+            const Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(color: Colors.green),
             ),
-          ),
           
           // Result Dialog Overlay
           if (scannerState.lastLogResult != null)
@@ -151,7 +150,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: scannerState.isUnknown ? Colors.red.withOpacity(0.2) : Colors.green.withOpacity(0.2),
+                            color: scannerState.isUnknown ? Colors.red.withValues(alpha: 0.2) : Colors.green.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(

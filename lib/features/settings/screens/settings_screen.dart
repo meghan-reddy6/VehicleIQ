@@ -76,6 +76,12 @@ class SettingsScreen extends ConsumerWidget {
             title: Text('App Version'),
             subtitle: Text(AppConstants.version),
           ),
+          const Divider(),
+          const ListTile(
+            leading: Icon(Icons.developer_mode),
+            title: Text('Developer Info'),
+            subtitle: Text('Developed by Sapphire Stream Tech\n ~Meghan'),
+          ),
         ],
       ),
     );

@@ -10,6 +10,7 @@ import '../image_preprocessing_service.dart';
 
 class YoloModelAdapter implements ModelAdapter {
   Interpreter? _interpreter;
+  IsolateInterpreter? _isolateInterpreter;
   final ImagePreprocessingService _preprocessingService;
   
   double _confidenceThreshold = 0.75;
@@ -32,6 +33,7 @@ class YoloModelAdapter implements ModelAdapter {
 
       try {
         _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite');
+        _isolateInterpreter = await IsolateInterpreter.create(address: _interpreter!.address);
       } catch (e) {
         print("YOLO Model file missing or invalid. Operating in mock mode. Error: $e");
       }
@@ -44,6 +46,7 @@ class YoloModelAdapter implements ModelAdapter {
   Future<void> dispose() async {
     _interpreter?.close();
     _interpreter = null;
+    _isolateInterpreter = null;
   }
 
   @override
@@ -54,9 +57,13 @@ class YoloModelAdapter implements ModelAdapter {
       throw Exception("YOLO Model interpreter is not initialized. Ensure the .tflite file exists and is valid.");
     }
 
+    // Dynamically check what the loaded TFLite model expects (NHWC vs NCHW)
+    var inputTensorShape = _interpreter!.getInputTensor(0).shape;
+    bool isNCHW = inputTensorShape.length == 4 && inputTensorShape[1] == 3;
+    
     // 1. Preprocess
-    final inputImage = await _preprocessingService.preprocessForTflite(image, _inputWidth, _inputHeight);
-    var input = [inputImage];
+    final inputImage = await _preprocessingService.preprocessForTflite(image, _inputWidth, _inputHeight, isNCHW);
+    Object finalInput = [inputImage];
     
     // 2. Prepare Output Tensor
     // YOLOv8 usually outputs [1, 4 + classes, 8400] for 1 class -> [1, 5, 8400]
@@ -65,22 +72,42 @@ class YoloModelAdapter implements ModelAdapter {
     var outputTensor = _interpreter!.getOutputTensor(0);
     var outputShape = outputTensor.shape; // e.g. [1, 5, 8400] or [1, 8400, 5]
     
-    // Allocate exactly the needed elements
-    int totalElements = 1;
-    for (int s in outputShape) totalElements *= s;
-    var output = List.filled(totalElements, 0.0);
+    // Allocate exact multidimensional shape for TFLite
+    Object output;
+    if (outputShape.length == 3) {
+      output = List.generate(
+        outputShape[0],
+        (_) => List.generate(
+          outputShape[1],
+          (_) => List.filled(outputShape[2], 0.0)
+        )
+      );
+    } else {
+      output = List.filled(outputShape.fold(1, (a, b) => a * b as int), 0.0);
+    }
     
     // 3. Inference
-    _interpreter!.run(input, output);
+    await _isolateInterpreter!.run(finalInput, output);
+
+    // Flatten output for the isolate parser
+    List<double> flatOutput = [];
+    if (output is List<List<List<double>>>) {
+      for (var i in output[0]) {
+        flatOutput.addAll(i);
+      }
+    } else {
+      flatOutput = output as List<double>;
+    }
 
     // 4. Parse Tensor (Offloaded to Isolate to prevent UI jank)
+    // Note: The image is rotated 90 degrees in the preprocessor, so we swap width and height here
     final detection = await compute(_parseYoloOutput, {
-      'output': output,
+      'output': flatOutput,
       'shape': outputShape,
       'confidenceThreshold': _confidenceThreshold,
       'iouThreshold': _iouThreshold,
-      'imageWidth': image.width,
-      'imageHeight': image.height,
+      'imageWidth': image.height,
+      'imageHeight': image.width,
       'inputWidth': _inputWidth,
       'inputHeight': _inputHeight,
     });
@@ -136,11 +163,11 @@ Map<String, dynamic>? _parseYoloOutput(Map<String, dynamic> params) {
     }
 
     if (conf >= confThresh) {
-      // Convert center-x, center-y, w, h to xmin, ymin, xmax, ymax (normalized)
-      double xmin = (xC - w / 2) / netW;
-      double ymin = (yC - h / 2) / netH;
-      double xmax = (xC + w / 2) / netW;
-      double ymax = (yC + h / 2) / netH;
+      // The YOLOv8 TFLite export is outputting normalized coordinates (0.0 to 1.0)
+      double xmin = xC - w / 2;
+      double ymin = yC - h / 2;
+      double xmax = xC + w / 2;
+      double ymax = yC + h / 2;
 
       boxes.add({
         'xmin': xmin, 'ymin': ymin, 'xmax': xmax, 'ymax': ymax, 'conf': conf
@@ -168,11 +195,29 @@ Map<String, dynamic>? _parseYoloOutput(Map<String, dynamic> params) {
   if (nmsBoxes.isNotEmpty) {
     var best = nmsBoxes.first;
     
-    // Scale normalized coordinates to original image dimensions
-    double realX = best['xmin'] * imgW;
-    double realY = best['ymin'] * imgH;
-    double realW = (best['xmax'] - best['xmin']) * imgW;
-    double realH = (best['ymax'] - best['ymin']) * imgH;
+    // Scale normalized coordinates to original image dimensions based on letterboxing
+    // AI coordinates represent pixels in the normalized 0..1 space of the 640x640 padded square
+    double aiX = best['xmin'] * 640.0;
+    double aiY = best['ymin'] * 640.0;
+    double aiW = (best['xmax'] - best['xmin']) * 640.0;
+    double aiH = (best['ymax'] - best['ymin']) * 640.0;
+
+    // Remove the padding offset
+    double scale = 640.0 / max(imgW, imgH);
+    double newW = imgW * scale;
+    double newH = imgH * scale;
+
+    double padX = (640.0 - newW) / 2.0;
+    double padY = (640.0 - newH) / 2.0;
+
+    double scaledX = aiX - padX;
+    double scaledY = aiY - padY;
+
+    // Scale back to original image
+    double realX = scaledX / scale;
+    double realY = scaledY / scale;
+    double realW = aiW / scale;
+    double realH = aiH / scale;
 
     return {
       'confidence': best['conf'],

@@ -45,28 +45,46 @@ class OcrService {
     _textRecognizer.close();
   }
 
-  /// Cleans the OCR string and applies corrections.
-  String cleanPlateNumber(String input) {
-    String cleaned = input.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+  /// Validates if the string matches a valid number plate format.
+  bool isValidPlate(String plate) {
+    // Basic length check for a typical Indian plate
+    if (plate.length < 6 || plate.length > 11) return false;
     
-    // Replace common OCR mistakes
-    cleaned = cleaned.replaceAll('O', '0');
-    cleaned = cleaned.replaceAll('I', '1');
-    cleaned = cleaned.replaceAll('S', '5');
-    
-    // Strip non-alphanumeric
-    cleaned = cleaned.replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    
-    return cleaned;
+    // Indian number plate regex: 2 Letters, 1-2 digits, 0-3 letters, 4 digits
+    final RegExp plateRegex = RegExp(r'^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$');
+    return plateRegex.hasMatch(plate);
   }
 
-  /// Validates if the string matches a valid number plate format.
-  /// Example: 2 letters, 1-2 digits, 1-2 letters, 4 digits (e.g., AP39AB1234)
-  bool isValidPlate(String plate) {
-    if (plate.length < 6 || plate.length > 10) return false;
+  /// Cleans the OCR string and extracts the actual number plate.
+  String? cleanPlateNumber(String input) {
+    String cleaned = input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     
-    // Simple Indian number plate regex: ^[A-Z]{2}[0-9]{1,2}[A-Z]{1,2}[0-9]{4}$
-    final RegExp plateRegex = RegExp(r'^[A-Z]{2}[0-9]{1,2}[A-Z]{1,2}[0-9]{4}$');
-    return plateRegex.hasMatch(plate);
+    // Often OCR reads 'IND' on Indian plates. Strip it if it's at the beginning.
+    if (cleaned.startsWith('IND')) {
+      cleaned = cleaned.substring(3);
+    }
+    
+    // Attempt to fix common OCR mistakes based on position
+    if (cleaned.length >= 2) {
+      // First two chars should be letters (State code)
+      String stateCode = cleaned.substring(0, 2)
+          .replaceAll('0', 'O')
+          .replaceAll('1', 'I')
+          .replaceAll('5', 'S')
+          .replaceAll('8', 'B');
+      cleaned = stateCode + cleaned.substring(2);
+    }
+
+    // Attempt to extract the plate using a regex if there's trailing garbage
+    final RegExp extractRegex = RegExp(r'[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}');
+    final match = extractRegex.firstMatch(cleaned);
+    
+    if (match != null) {
+      return match.group(0)!;
+    }
+    
+    // If it doesn't match perfectly, just return the cleaned string 
+    // It might still fail isValidPlate, which is intended.
+    return cleaned;
   }
 }

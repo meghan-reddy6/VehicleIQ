@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/vehicle_controller.dart';
 import 'add_vehicle_screen.dart';
+import 'edit_vehicle_screen.dart';
 
 class VehiclesScreen extends ConsumerWidget {
   const VehiclesScreen({Key? key}) : super(key: key);
@@ -26,7 +27,7 @@ class VehiclesScreen extends ConsumerWidget {
               return ListTile(
                 leading: const Icon(Icons.directions_car),
                 title: Text(vehicle.vehicleNumber, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('${vehicle.ownerName ?? "Unknown"} • ${vehicle.employeeId ?? "N/A"}'),
+                subtitle: Text('${vehicle.ownerName ?? "Unknown"} • ${vehicle.vehicleType ?? "4-Wheeler"}'),
                 trailing: Text(
                   vehicle.status,
                   style: TextStyle(
@@ -34,6 +35,14 @@ class VehiclesScreen extends ConsumerWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => EditVehicleScreen(vehicle: vehicle),
+                    ),
+                  );
+                },
                 onLongPress: () {
                   // Option to delete
                   showDialog(

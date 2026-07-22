@@ -2,7 +2,7 @@
   "model_type": "yolo",
   "input_width": 640,
   "input_height": 640,
-  "confidence_threshold": 0.75,
+  "confidence_threshold": 0.25,
   "iou_threshold": 0.45,
   "is_quantized": false
 }

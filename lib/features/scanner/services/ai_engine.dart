@@ -20,7 +20,7 @@ class AIEngine {
   
   String? _previousPlate;
   int _consecutiveFrames = 0;
-  static const int requiredConsecutiveMatches = 2; // Stability threshold
+  static const int requiredConsecutiveMatches = 1; // Instant read for prototyping
 
   AIEngine({
     required this.plateDetectionService,

@@ -1,3 +1,4 @@
+  import 'dart:math';
 import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -11,30 +12,36 @@ final imagePreprocessingServiceProvider = Provider<ImagePreprocessingService>((r
 class ImagePreprocessingService {
   
   /// Preprocesses the CameraImage for TFLite inference.
-  Future<List<List<List<double>>>> preprocessForTflite(CameraImage image, int targetWidth, int targetHeight) async {
+  Future<List<List<List<double>>>> preprocessForTflite(CameraImage image, int targetWidth, int targetHeight, bool isNCHW) async {
+    // Deep copy planes synchronously to avoid use-after-free segfaults when CameraImage is recycled
+    final planesCopy = image.planes.map((p) => {
+      'bytes': Uint8List.fromList(p.bytes),
+      'bytesPerRow': p.bytesPerRow,
+      'bytesPerPixel': p.bytesPerPixel,
+    }).toList();
+
     // Offload to isolate
     return await compute(_processForTfliteIsolate, {
-      'planes': image.planes.map((p) => {
-        'bytes': p.bytes,
-        'bytesPerRow': p.bytesPerRow,
-        'bytesPerPixel': p.bytesPerPixel,
-      }).toList(),
+      'planes': planesCopy,
       'width': image.width,
       'height': image.height,
       'targetWidth': targetWidth,
       'targetHeight': targetHeight,
+      'isNCHW': isNCHW,
     });
   }
 
   /// Extracts the plate region, crops, enhances contrast, and converts to grayscale.
   Future<Uint8List?> preparePlateForOcr(CameraImage cameraImage, double x, double y, double width, double height) async {
+    final planesCopy = cameraImage.planes.map((p) => {
+      'bytes': Uint8List.fromList(p.bytes),
+      'bytesPerRow': p.bytesPerRow,
+      'bytesPerPixel': p.bytesPerPixel,
+    }).toList();
+
     // Offload to isolate
     return await compute(_processForOcrIsolate, {
-      'planes': cameraImage.planes.map((p) => {
-        'bytes': p.bytes,
-        'bytesPerRow': p.bytesPerRow,
-        'bytesPerPixel': p.bytesPerPixel,
-      }).toList(),
+      'planes': planesCopy,
       'width': cameraImage.width,
       'height': cameraImage.height,
       'x': x.toInt(),
@@ -53,27 +60,70 @@ List<List<List<double>>> _processForTfliteIsolate(Map<String, dynamic> params) {
   int height = params['height'];
   int targetWidth = params['targetWidth'];
   int targetHeight = params['targetHeight'];
+  bool isNCHW = params['isNCHW'] ?? false;
 
-  img.Image rgbImage = _convertYUV420ToImage(planes, width, height);
-  img.Image resized = img.copyResize(rgbImage, width: targetWidth, height: targetHeight);
+  img.Image rgbImage = _convertToImage(planes, width, height);
+  img.Image rotatedImage = img.copyRotate(rgbImage, angle: 90);
+  
+  // Apply YOLO letterboxing
+  double scale = targetWidth / max(rotatedImage.width, rotatedImage.height);
+  int newW = (rotatedImage.width * scale).round();
+  int newH = (rotatedImage.height * scale).round();
+  
+  img.Image resized = img.copyResize(rotatedImage, width: newW, height: newH);
+  img.Image square = img.Image(width: targetWidth, height: targetHeight, numChannels: 3);
+  // Fill with standard YOLO grey padding (114, 114, 114)
+  for (var p in square) {
+    p.r = 114;
+    p.g = 114;
+    p.b = 114;
+  }
+  
+  int offsetX = (targetWidth - newW) ~/ 2;
+  int offsetY = (targetHeight - newH) ~/ 2;
+  
+  img.compositeImage(square, resized, dstX: offsetX, dstY: offsetY);
 
-  // Convert to [1, targetHeight, targetWidth, 3] normalized [0, 1] for YOLO
-  List<List<List<double>>> tensor = List.generate(
-    targetHeight,
-    (y) => List.generate(
-      targetWidth,
-      (x) {
-        final pixel = resized.getPixel(x, y);
-        return [
-          pixel.r / 255.0,
-          pixel.g / 255.0,
-          pixel.b / 255.0,
-        ];
-      },
-    ),
-  );
+  final bytes = square.getBytes(order: img.ChannelOrder.rgb);
 
-  return tensor;
+  if (isNCHW) {
+    // [3, H, W]
+    return List.generate(
+      3,
+      (c) => List.generate(
+        targetHeight,
+        (y) {
+          var row = Float32List(targetWidth);
+          int offset = y * targetWidth * 3 + c;
+          for (int x = 0; x < targetWidth; x++) {
+            row[x] = bytes[offset] / 255.0;
+            offset += 3;
+          }
+          return row;
+        },
+        growable: false
+      ),
+      growable: false
+    );
+  } else {
+    // [H, W, 3]
+    return List.generate(
+      targetHeight,
+      (y) => List.generate(
+        targetWidth,
+        (x) {
+          var px = Float32List(3);
+          int offset = (y * targetWidth + x) * 3;
+          px[0] = bytes[offset] / 255.0;
+          px[1] = bytes[offset + 1] / 255.0;
+          px[2] = bytes[offset + 2] / 255.0;
+          return px;
+        },
+        growable: false
+      ),
+      growable: false
+    );
+  }
 }
 
 Uint8List? _processForOcrIsolate(Map<String, dynamic> params) {
@@ -85,21 +135,47 @@ Uint8List? _processForOcrIsolate(Map<String, dynamic> params) {
   int cropW = params['cropW'];
   int cropH = params['cropH'];
 
-  img.Image rgbImage = _convertYUV420ToImage(planes, width, height);
+  img.Image rgbImage = _convertToImage(planes, width, height);
+  img.Image rotatedImage = img.copyRotate(rgbImage, angle: 90);
   
-  int safeX = x.clamp(0, rgbImage.width - 1);
-  int safeY = y.clamp(0, rgbImage.height - 1);
-  int safeW = cropW.clamp(1, rgbImage.width - safeX);
-  int safeH = cropH.clamp(1, rgbImage.height - safeY);
+  // Add margin around the plate to improve OCR and ensure it meets 32x32 minimum
+  int marginW = (cropW * 0.2).round();
+  int marginH = (cropH * 0.5).round();
+  
+  int targetX = x - marginW;
+  int targetY = y - marginH;
+  int targetW = cropW + marginW * 2;
+  int targetH = cropH + marginH * 2;
 
-  img.Image cropped = img.copyCrop(rgbImage, x: safeX, y: safeY, width: safeW, height: safeH);
-  img.Image contrastEnhanced = img.adjustColor(cropped, contrast: 1.5);
-  img.Image grayscale = img.grayscale(contrastEnhanced);
+  if (targetW < 32) {
+    targetX -= (32 - targetW) ~/ 2;
+    targetW = 32;
+  }
+  if (targetH < 32) {
+    targetY -= (32 - targetH) ~/ 2;
+    targetH = 32;
+  }
 
-  return Uint8List.fromList(img.encodeJpg(grayscale));
+  int safeX = targetX.clamp(0, rotatedImage.width - 32);
+  int safeY = targetY.clamp(0, rotatedImage.height - 32);
+  int safeW = targetW.clamp(32, rotatedImage.width - safeX);
+  int safeH = targetH.clamp(32, rotatedImage.height - safeY);
+
+  img.Image cropped = img.copyCrop(rotatedImage, x: safeX, y: safeY, width: safeW, height: safeH);
+
+  // Return the cropped image directly to ML Kit. ML Kit has its own robust internal 
+  // binarization and contrast enhancement for text recognition.
+  return Uint8List.fromList(img.encodeJpg(cropped));
 }
 
-img.Image _convertYUV420ToImage(List<dynamic> planes, int width, int height) {
+img.Image _convertToImage(List<dynamic> planes, int width, int height) {
+  if (planes.length == 1) {
+    // JPEG format
+    final bytes = planes[0]['bytes'] as Uint8List;
+    return img.decodeJpg(bytes) ?? img.Image(width: width, height: height);
+  }
+
+  // YUV420 format
   final yPlane = planes[0];
   final uPlane = planes[1];
   final vPlane = planes[2];

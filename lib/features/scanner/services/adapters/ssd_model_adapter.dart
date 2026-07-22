@@ -54,7 +54,9 @@ class SsdModelAdapter implements ModelAdapter {
     }
     // -- Real TFLite Pipeline --
     // 1. Convert YUV to RGB and resize
-    final inputImage = await _preprocessingService.preprocessForTflite(image, _inputWidth, _inputHeight);
+    var inputTensorShape = _interpreter!.getInputTensor(0).shape;
+    bool isNCHW = inputTensorShape.length == 4 && inputTensorShape[1] == 3;
+    final inputImage = await _preprocessingService.preprocessForTflite(image, _inputWidth, _inputHeight, isNCHW);
     
     // 2. Prepare I/O Tensors
     var input = [inputImage];

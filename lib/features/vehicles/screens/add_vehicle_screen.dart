@@ -16,6 +16,9 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
   final _numberController = TextEditingController();
   final _ownerController = TextEditingController();
   final _empIdController = TextEditingController();
+  String _selectedVehicleType = '4-Wheeler';
+
+  final List<String> _vehicleTypes = ['2-Wheeler', '3-Wheeler', '4-Wheeler', 'Truck', 'Other'];
 
   @override
   Widget build(BuildContext context) {
@@ -23,39 +26,61 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
       appBar: AppBar(
         title: const Text('Add Vehicle'),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _numberController,
-                decoration: const InputDecoration(labelText: 'Vehicle Number (e.g. AP39AB1234)'),
-                textCapitalization: TextCapitalization.characters,
-                validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(left: 16.0, right: 16.0, top: 16.0, bottom: 40.0), // Extra bottom padding
+            child: Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _numberController,
+                    decoration: const InputDecoration(labelText: 'Vehicle Number (e.g. AP39AB1234)'),
+                    textCapitalization: TextCapitalization.characters,
+                    validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _ownerController,
+                    decoration: const InputDecoration(labelText: 'Owner Name'),
+                    validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _empIdController,
+                    decoration: const InputDecoration(labelText: 'Employee ID'),
+                    validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: _selectedVehicleType,
+                    decoration: const InputDecoration(labelText: 'Vehicle Type'),
+                    items: _vehicleTypes.map((type) {
+                      return DropdownMenuItem(
+                        value: type,
+                        child: Text(type),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() {
+                          _selectedVehicleType = val;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _saveVehicle,
+                      child: const Text('Save Vehicle'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _ownerController,
-                decoration: const InputDecoration(labelText: 'Owner Name'),
-                validator: (val) => val == null || val.isEmpty ? 'Required' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _empIdController,
-                decoration: const InputDecoration(labelText: 'Employee ID'),
-                validator: (val) => val == null || val.isEmpty ? 'Required' : null,
-              ),
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _saveVehicle,
-                  child: const Text('Save Vehicle'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -68,6 +93,7 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
         vehicleNumber: _numberController.text.trim().toUpperCase(),
         ownerName: _ownerController.text.trim(),
         employeeId: _empIdController.text.trim(),
+        vehicleType: _selectedVehicleType,
         status: 'Active',
         createdDate: DateFormat('dd-MM-yyyy').format(DateTime.now()),
       );

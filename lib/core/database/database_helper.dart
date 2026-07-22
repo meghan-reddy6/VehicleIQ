@@ -3,7 +3,7 @@ import 'package:path/path.dart';
 
 class DatabaseHelper {
   static const _databaseName = "VehicleIQ.db";
-  static const _databaseVersion = 1;
+  static const _databaseVersion = 2;
 
   static const tableVehicles = 'vehicles';
   static const tableScanLogs = 'scan_logs';
@@ -26,6 +26,7 @@ class DatabaseHelper {
       path,
       version: _databaseVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -36,6 +37,7 @@ class DatabaseHelper {
         vehicle_number TEXT UNIQUE NOT NULL,
         owner_name TEXT,
         employee_id TEXT,
+        vehicle_type TEXT,
         status TEXT,
         created_date TEXT
       )
@@ -51,6 +53,14 @@ class DatabaseHelper {
         scan_result TEXT NOT NULL
       )
     ''');
+  }
+
+  Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('DROP TABLE IF EXISTS $tableVehicles');
+      await db.execute('DROP TABLE IF EXISTS $tableScanLogs');
+      await _onCreate(db, newVersion);
+    }
   }
 
   Future<void> clearHistory() async {
