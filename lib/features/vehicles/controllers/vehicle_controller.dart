@@ -33,6 +33,17 @@ class VehicleController extends StateNotifier<AsyncValue<List<Vehicle>>> {
     }
   }
 
+  Future<int> importVehiclesBatch(List<Vehicle> vehicles) async {
+    try {
+      if (vehicles.isEmpty) return 0;
+      await _repository.insertVehiclesBatch(vehicles);
+      await loadVehicles();
+      return vehicles.length;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   Future<void> removeVehicle(int id) async {
     try {
       await _repository.deleteVehicle(id);

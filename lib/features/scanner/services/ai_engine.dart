@@ -20,13 +20,38 @@ class AIEngine {
   
   String? _previousPlate;
   int _consecutiveFrames = 0;
-  static const int requiredConsecutiveMatches = 1; // Instant read for prototyping
+  static const int requiredConsecutiveMatches = 3;
 
   AIEngine({
     required this.plateDetectionService,
     required this.ocrService,
     required this.preprocessingService,
   });
+
+  int _calculateDistance(String s1, String s2) {
+    if (s1 == s2) return 0;
+    if (s1.isEmpty) return s2.length;
+    if (s2.isEmpty) return s1.length;
+
+    List<int> v0 = List<int>.generate(s2.length + 1, (i) => i);
+    List<int> v1 = List<int>.filled(s2.length + 1, 0);
+
+    for (int i = 0; i < s1.length; i++) {
+      v1[0] = i + 1;
+      for (int j = 0; j < s2.length; j++) {
+        int cost = (s1[i] == s2[j]) ? 0 : 1;
+        v1[j + 1] = [
+          v1[j] + 1,
+          v0[j + 1] + 1,
+          v0[j] + cost
+        ].reduce((curr, next) => curr < next ? curr : next);
+      }
+      for (int j = 0; j < v0.length; j++) {
+        v0[j] = v1[j];
+      }
+    }
+    return v1[s2.length];
+  }
 
   /// Processes a single camera frame to detect and read a number plate.
   /// Returns a DetectionResult if a stable plate is found, null otherwise.
@@ -51,9 +76,13 @@ class AIEngine {
         final ocrTimeMs = DateTime.now().millisecondsSinceEpoch - ocrStartTime;
         
         if (extractedText != null && ocrService.isValidPlate(extractedText)) {
-          // Stability Check
-          if (extractedText == _previousPlate) {
+          // Stability Check using Similarity Matching (Levenshtein Distance)
+          if (_previousPlate != null && _calculateDistance(extractedText, _previousPlate!) <= 2) {
             _consecutiveFrames++;
+            // If the new text is longer, we might have caught a missed character, so update it.
+            if (extractedText.length > _previousPlate!.length) {
+              _previousPlate = extractedText;
+            }
           } else {
             _previousPlate = extractedText;
             _consecutiveFrames = 1;
@@ -61,10 +90,11 @@ class AIEngine {
 
           if (_consecutiveFrames >= requiredConsecutiveMatches) {
             _consecutiveFrames = 0; // Reset after a successful stable read
+            final resultText = _previousPlate!;
             _previousPlate = null;
             
             return detection.copyWith(
-              recognizedText: extractedText,
+              recognizedText: resultText,
               ocrTimeMs: ocrTimeMs,
             );
           }

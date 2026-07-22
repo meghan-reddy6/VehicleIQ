@@ -20,6 +20,19 @@ class VehicleRepository {
     );
   }
 
+  Future<void> insertVehiclesBatch(List<Vehicle> vehicles) async {
+    Database db = await _dbHelper.database;
+    Batch batch = db.batch();
+    for (var vehicle in vehicles) {
+      batch.insert(
+        DatabaseHelper.tableVehicles,
+        vehicle.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<int> updateVehicle(Vehicle vehicle) async {
     Database db = await _dbHelper.database;
     return await db.update(

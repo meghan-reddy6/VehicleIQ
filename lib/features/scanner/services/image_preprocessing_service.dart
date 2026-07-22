@@ -12,7 +12,7 @@ final imagePreprocessingServiceProvider = Provider<ImagePreprocessingService>((r
 class ImagePreprocessingService {
   
   /// Preprocesses the CameraImage for TFLite inference.
-  Future<List<List<List<double>>>> preprocessForTflite(CameraImage image, int targetWidth, int targetHeight, bool isNCHW) async {
+  Future<Float32List> preprocessForTflite(CameraImage image, int targetWidth, int targetHeight, bool isNCHW) async {
     // Deep copy planes synchronously to avoid use-after-free segfaults when CameraImage is recycled
     final planesCopy = image.planes.map((p) => {
       'bytes': Uint8List.fromList(p.bytes),
@@ -54,7 +54,7 @@ class ImagePreprocessingService {
 
 // --- ISOLATE FUNCTIONS ---
 
-List<List<List<double>>> _processForTfliteIsolate(Map<String, dynamic> params) {
+Float32List _processForTfliteIsolate(Map<String, dynamic> params) {
   List<dynamic> planes = params['planes'];
   int width = params['width'];
   int height = params['height'];
@@ -82,12 +82,7 @@ List<List<List<double>>> _processForTfliteIsolate(Map<String, dynamic> params) {
   int offsetX = (targetWidth - newW) ~/ 2;
   int offsetY = (targetHeight - newH) ~/ 2;
 
-  List<List<List<double>>> result;
-  if (isNCHW) {
-    result = List.generate(3, (c) => List.generate(targetHeight, (y) => Float32List(targetWidth), growable: false), growable: false);
-  } else {
-    result = List.generate(targetHeight, (y) => List.generate(targetWidth, (x) => Float32List(3), growable: false), growable: false);
-  }
+  Float32List result = Float32List(3 * targetWidth * targetHeight);
 
   for (int ty = 0; ty < targetHeight; ty++) {
     int imgY = ty - offsetY;
@@ -119,13 +114,14 @@ List<List<List<double>>> _processForTfliteIsolate(Map<String, dynamic> params) {
       }
 
       if (isNCHW) {
-        result[0][ty][tx] = r / 255.0;
-        result[1][ty][tx] = g / 255.0;
-        result[2][ty][tx] = b / 255.0;
+        result[(0 * targetHeight + ty) * targetWidth + tx] = r / 255.0;
+        result[(1 * targetHeight + ty) * targetWidth + tx] = g / 255.0;
+        result[(2 * targetHeight + ty) * targetWidth + tx] = b / 255.0;
       } else {
-        result[ty][tx][0] = r / 255.0;
-        result[ty][tx][1] = g / 255.0;
-        result[ty][tx][2] = b / 255.0;
+        int idx = (ty * targetWidth + tx) * 3;
+        result[idx + 0] = r / 255.0;
+        result[idx + 1] = g / 255.0;
+        result[idx + 2] = b / 255.0;
       }
     }
   }

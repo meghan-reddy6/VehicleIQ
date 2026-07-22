@@ -64,9 +64,22 @@ class YoloModelAdapter implements ModelAdapter {
     var inputTensorShape = _interpreter!.getInputTensor(0).shape;
     bool isNCHW = inputTensorShape.length == 4 && inputTensorShape[1] == 3;
     
-    // 1. Preprocess
-    final inputImage = await _preprocessingService.preprocessForTflite(image, _inputWidth, _inputHeight, isNCHW);
-    Object finalInput = [inputImage];
+    // 1. Preprocess (returns flat Float32List instantly)
+    final flatInputImage = await _preprocessingService.preprocessForTflite(image, _inputWidth, _inputHeight, isNCHW);
+    
+    // Reshape locally to avoid Isolate JSON serialization overhead while keeping tflite happy
+    int idx = 0;
+    Object finalInput;
+    if (isNCHW) {
+      finalInput = [List.generate(3, (c) => List.generate(_inputHeight, (y) => List.generate(_inputWidth, (x) => flatInputImage[idx++], growable: false), growable: false), growable: false)];
+    } else {
+      finalInput = [List.generate(_inputHeight, (y) => List.generate(_inputWidth, (x) {
+        double r = flatInputImage[idx++];
+        double g = flatInputImage[idx++];
+        double b = flatInputImage[idx++];
+        return [r, g, b];
+      }, growable: false), growable: false)];
+    }
     
     // 2. Prepare Output Tensor
     // YOLOv8 usually outputs [1, 4 + classes, 8400] for 1 class -> [1, 5, 8400]
