@@ -22,7 +22,7 @@ class ExportService {
       
       List<List<dynamic>> rows = [];
       // Header
-      rows.add(["Scan Date", "Vehicle Number", "Owner Name", "Employee ID", "Scan Result"]);
+      rows.add(["Scan Date", "Vehicle Number", "Owner Name", "Employee ID", "Phone Number", "Scan Result"]);
 
       // Data rows
       for (var log in logs) {
@@ -31,13 +31,24 @@ class ExportService {
           log.vehicleNumber,
           log.ownerName ?? "-",
           log.employeeId ?? "-",
+          log.phoneNumber ?? "-",
           log.scanResult,
         ]);
       }
 
       String csv = const ListToCsvConverter().convert(rows);
 
-      final directory = await getExternalStorageDirectory();
+      Directory? directory;
+      if (Platform.isAndroid) {
+        // Direct path to Android public Downloads folder
+        directory = Directory('/storage/emulated/0/Download');
+        if (!await directory.exists()) {
+          directory = await getExternalStorageDirectory();
+        }
+      } else {
+        directory = await getDownloadsDirectory();
+      }
+
       if (directory == null) return null;
 
       final String path = "${directory.path}/VehicleIQ_Export_${DateTime.now().millisecondsSinceEpoch}.csv";

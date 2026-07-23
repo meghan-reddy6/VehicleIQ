@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../controllers/scanner_controller.dart';
 import 'diagnostics_screen.dart';
 import '../widgets/manual_search_dialog.dart';
@@ -173,7 +174,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            scannerState.isUnknown ? 'UNKNOWN VEHICLE ⚠' : 'REGISTERED VEHICLE ✓',
+                            scannerState.isUnknown ? 'UNKNOWN VEHICLE' : 'REGISTERED VEHICLE',
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
@@ -190,6 +191,24 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
                               style: const TextStyle(fontSize: 16)),
                           Text('Employee ID: ${scannerState.lastLogResult!.employeeId ?? "-"}',
                               style: const TextStyle(fontSize: 16)),
+                          if (scannerState.lastLogResult!.phoneNumber != null && 
+                              scannerState.lastLogResult!.phoneNumber!.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            ElevatedButton.icon(
+                              onPressed: () async {
+                                final url = Uri.parse('tel:${scannerState.lastLogResult!.phoneNumber!}');
+                                if (await canLaunchUrl(url)) {
+                                  await launchUrl(url);
+                                }
+                              },
+                              icon: const Icon(Icons.call),
+                              label: Text('Call ${scannerState.lastLogResult!.phoneNumber!}'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.green,
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                          ],
                         ],
                         const SizedBox(height: 8),
                         Text('Scan Date: ${scannerState.lastLogResult!.scanDate}',

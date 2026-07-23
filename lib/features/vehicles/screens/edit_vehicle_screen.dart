@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/vehicle_model.dart';
 import '../controllers/vehicle_controller.dart';
 import '../repository/vehicle_repository.dart';
@@ -18,6 +19,7 @@ class _EditVehicleScreenState extends ConsumerState<EditVehicleScreen> {
   late final TextEditingController _numberController;
   late final TextEditingController _ownerController;
   late final TextEditingController _empIdController;
+  late final TextEditingController _phoneController;
   late String _selectedVehicleType;
 
   final List<String> _vehicleTypes = ['2-Wheeler', '3-Wheeler', '4-Wheeler', 'Truck', 'Other'];
@@ -28,6 +30,7 @@ class _EditVehicleScreenState extends ConsumerState<EditVehicleScreen> {
     _numberController = TextEditingController(text: widget.vehicle.vehicleNumber);
     _ownerController = TextEditingController(text: widget.vehicle.ownerName);
     _empIdController = TextEditingController(text: widget.vehicle.employeeId);
+    _phoneController = TextEditingController(text: widget.vehicle.phoneNumber);
     
     // Ensure the vehicle type from db is valid, otherwise default
     if (widget.vehicle.vehicleType != null && _vehicleTypes.contains(widget.vehicle.vehicleType)) {
@@ -42,6 +45,7 @@ class _EditVehicleScreenState extends ConsumerState<EditVehicleScreen> {
     _numberController.dispose();
     _ownerController.dispose();
     _empIdController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -93,6 +97,15 @@ class _EditVehicleScreenState extends ConsumerState<EditVehicleScreen> {
                   }
                 },
               ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _phoneController,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  prefixIcon: Icon(Icons.phone),
+                ),
+                keyboardType: TextInputType.phone,
+              ),
               const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
@@ -101,6 +114,22 @@ class _EditVehicleScreenState extends ConsumerState<EditVehicleScreen> {
                   child: const Text('Update Vehicle'),
                 ),
               ),
+              if (_phoneController.text.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final url = Uri.parse('tel:${_phoneController.text.trim()}');
+                      if (await canLaunchUrl(url)) {
+                        await launchUrl(url);
+                      }
+                    },
+                    icon: const Icon(Icons.call),
+                    label: const Text('Call Owner'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -116,6 +145,7 @@ class _EditVehicleScreenState extends ConsumerState<EditVehicleScreen> {
         ownerName: _ownerController.text.trim(),
         employeeId: _empIdController.text.trim(),
         vehicleType: _selectedVehicleType,
+        phoneNumber: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
         status: widget.vehicle.status,
         createdDate: widget.vehicle.createdDate,
       );

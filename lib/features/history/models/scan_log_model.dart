@@ -3,6 +3,7 @@ class ScanLog {
   final String vehicleNumber;
   final String? ownerName;
   final String? employeeId;
+  final String? phoneNumber;
   final String scanDate;
   final String scanResult;
 
@@ -11,6 +12,7 @@ class ScanLog {
     required this.vehicleNumber,
     this.ownerName,
     this.employeeId,
+    this.phoneNumber,
     required this.scanDate,
     required this.scanResult,
   });
@@ -21,6 +23,7 @@ class ScanLog {
       'vehicle_number': vehicleNumber,
       'owner_name': ownerName,
       'employee_id': employeeId,
+      'phone_number': phoneNumber,
       'scan_date': scanDate,
       'scan_result': scanResult,
     };
@@ -32,6 +35,7 @@ class ScanLog {
       vehicleNumber: map['vehicle_number'],
       ownerName: map['owner_name'],
       employeeId: map['employee_id'],
+      phoneNumber: map['phone_number'],
       scanDate: map['scan_date'],
       scanResult: map['scan_result'],
     );

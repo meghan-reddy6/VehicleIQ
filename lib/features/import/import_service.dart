@@ -43,7 +43,7 @@ List<Vehicle> _parseCsvIsolate(String filePath) {
 
   if (rows.isEmpty) return [];
 
-  // Assume header is first row: Vehicle Number, Owner Name, Employee ID, Vehicle Type, Status
+  // Assume header is first row: Vehicle Number, Owner Name, Employee ID, Vehicle Type, Phone Number, Status
   List<Vehicle> vehicles = [];
   for (int i = 1; i < rows.length; i++) {
     final row = rows[i];
@@ -54,7 +54,8 @@ List<Vehicle> _parseCsvIsolate(String filePath) {
       ownerName: row.length > 1 ? row[1].toString().trim() : null,
       employeeId: row.length > 2 ? row[2].toString().trim() : null,
       vehicleType: row.length > 3 ? row[3].toString().trim() : null,
-      status: row.length > 4 && row[4].toString().trim().isNotEmpty ? row[4].toString().trim() : 'Active',
+      phoneNumber: row.length > 4 ? row[4].toString().trim() : null,
+      status: row.length > 5 && row[5].toString().trim().isNotEmpty ? row[5].toString().trim() : 'Active',
       createdDate: DateTime.now().toIso8601String(),
     ));
   }
@@ -82,7 +83,8 @@ List<Vehicle> _parseExcelIsolate(String filePath) {
       final ownerName = row.length > 1 ? row[1]?.value?.toString().trim() : null;
       final employeeId = row.length > 2 ? row[2]?.value?.toString().trim() : null;
       final vehicleType = row.length > 3 ? row[3]?.value?.toString().trim() : null;
-      final statusVal = row.length > 4 ? row[4]?.value?.toString().trim() : null;
+      final phoneNumber = row.length > 4 ? row[4]?.value?.toString().trim() : null;
+      final statusVal = row.length > 5 ? row[5]?.value?.toString().trim() : null;
       final status = (statusVal != null && statusVal.isNotEmpty) ? statusVal : 'Active';
 
       vehicles.add(Vehicle(
@@ -90,6 +92,7 @@ List<Vehicle> _parseExcelIsolate(String filePath) {
         ownerName: ownerName,
         employeeId: employeeId,
         vehicleType: vehicleType,
+        phoneNumber: phoneNumber,
         status: status,
         createdDate: DateTime.now().toIso8601String(),
       ));

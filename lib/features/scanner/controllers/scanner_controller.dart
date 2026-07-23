@@ -134,6 +134,7 @@ class ScannerController extends StateNotifier<ScannerState> {
       scanDate: DateFormat('dd-MM-yyyy HH:mm:ss').format(DateTime.now()),
       ownerName: vehicle?.ownerName,
       employeeId: vehicle?.employeeId,
+      phoneNumber: vehicle?.phoneNumber,
       scanResult: isUnknown ? 'UNKNOWN' : 'REGISTERED',
     );
 
@@ -230,6 +231,7 @@ class ScannerController extends StateNotifier<ScannerState> {
           vehicleNumber: detectedNumber,
           ownerName: vehicle?.ownerName,
           employeeId: vehicle?.employeeId,
+          phoneNumber: vehicle?.phoneNumber,
           scanDate: DateFormat('dd-MM-yyyy HH:mm:ss').format(DateTime.now()),
           scanResult: isUnknown ? 'UNKNOWN' : 'REGISTERED',
         );

@@ -3,7 +3,7 @@ import 'package:path/path.dart';
 
 class DatabaseHelper {
   static const _databaseName = "VehicleIQ.db";
-  static const _databaseVersion = 2;
+  static const _databaseVersion = 3;
 
   static const tableVehicles = 'vehicles';
   static const tableScanLogs = 'scan_logs';
@@ -38,6 +38,7 @@ class DatabaseHelper {
         owner_name TEXT,
         employee_id TEXT,
         vehicle_type TEXT,
+        phone_number TEXT,
         status TEXT,
         created_date TEXT
       )
@@ -49,6 +50,7 @@ class DatabaseHelper {
         vehicle_number TEXT NOT NULL,
         owner_name TEXT,
         employee_id TEXT,
+        phone_number TEXT,
         scan_date TEXT NOT NULL,
         scan_result TEXT NOT NULL
       )
@@ -60,6 +62,9 @@ class DatabaseHelper {
       await db.execute('DROP TABLE IF EXISTS $tableVehicles');
       await db.execute('DROP TABLE IF EXISTS $tableScanLogs');
       await _onCreate(db, newVersion);
+    } else if (oldVersion == 2 && newVersion == 3) {
+      await db.execute('ALTER TABLE $tableVehicles ADD COLUMN phone_number TEXT;');
+      await db.execute('ALTER TABLE $tableScanLogs ADD COLUMN phone_number TEXT;');
     }
   }
 

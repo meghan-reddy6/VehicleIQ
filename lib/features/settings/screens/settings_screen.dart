@@ -68,7 +68,7 @@ class SettingsScreen extends ConsumerWidget {
           const ListTile(
             leading: Icon(Icons.memory),
             title: Text('AI Model Status'),
-            subtitle: Text('Placeholder / Mock Model Active'),
+            subtitle: Text('Model Active'),
           ),
           const Divider(),
           const ListTile(
