@@ -20,7 +20,7 @@ class AIEngine {
   
   String? _previousPlate;
   int _consecutiveFrames = 0;
-  static const int requiredConsecutiveMatches = 3;
+  static const int requiredConsecutiveMatches = 2; // Reduced for faster capture
 
   AIEngine({
     required this.plateDetectionService,
@@ -53,6 +53,12 @@ class AIEngine {
     return v1[s2.length];
   }
 
+  List<String> _knownPlates = [];
+
+  void updateKnownPlates(List<String> plates) {
+    _knownPlates = plates;
+  }
+
   /// Processes a single camera frame to detect and read a number plate.
   /// Returns a DetectionResult if a stable plate is found, null otherwise.
   Future<DetectionResult?> processFrame(CameraImage image) async {
@@ -76,15 +82,37 @@ class AIEngine {
         final ocrTimeMs = DateTime.now().millisecondsSinceEpoch - ocrStartTime;
         
         if (extractedText != null && ocrService.isValidPlate(extractedText)) {
+          
+          String snappedText = extractedText;
+          // Attempt Database Ground Truth Snapping (Fuzzy Matching)
+          if (_knownPlates.isNotEmpty) {
+            int minDistance = 999;
+            String? bestMatch;
+            
+            for (String knownPlate in _knownPlates) {
+              int dist = _calculateDistance(extractedText, knownPlate);
+              if (dist < minDistance) {
+                minDistance = dist;
+                bestMatch = knownPlate;
+              }
+            }
+            
+            // Safely snap only if the best match is extremely close (<= 2 edits)
+            // This prevents false positives if multiple fleet vehicles have similar plates.
+            if (minDistance > 0 && minDistance <= 2 && bestMatch != null) {
+              snappedText = bestMatch;
+            }
+          }
+
           // Stability Check using Similarity Matching (Levenshtein Distance)
-          if (_previousPlate != null && _calculateDistance(extractedText, _previousPlate!) <= 2) {
+          if (_previousPlate != null && _calculateDistance(snappedText, _previousPlate!) <= 2) {
             _consecutiveFrames++;
             // If the new text is longer, we might have caught a missed character, so update it.
-            if (extractedText.length > _previousPlate!.length) {
-              _previousPlate = extractedText;
+            if (snappedText.length > _previousPlate!.length) {
+              _previousPlate = snappedText;
             }
           } else {
-            _previousPlate = extractedText;
+            _previousPlate = snappedText;
             _consecutiveFrames = 1;
           }
 

@@ -97,7 +97,7 @@ class ScannerController extends StateNotifier<ScannerState> {
 
   ScannerController(this._aiEngine, this._repository, this._ref) : super(ScannerState());
 
-  void startScanner() {
+  Future<void> startScanner() async {
     _scannerActive = true;
     _frameCount = 0;
     _lastFrameTimestamp = DateTime.now().millisecondsSinceEpoch;
@@ -107,6 +107,11 @@ class ScannerController extends StateNotifier<ScannerState> {
       clearLog: true, 
       clearDetection: true
     );
+    
+    // Fetch known plates and pass to AI Engine for fuzzy Ground Truth snapping
+    final vehicles = await _repository.getVehicles();
+    final knownPlates = vehicles.map((v) => v.vehicleNumber).toList();
+    _aiEngine.updateKnownPlates(knownPlates);
   }
 
   void stopScanner() {

@@ -48,15 +48,15 @@ class OcrService {
   // List of valid Indian state codes + TG (Telangana new code)
   static const String _stateRegexStr = r'(AP|AR|AS|BR|CG|GA|GJ|HR|HP|JH|KA|KL|MP|MH|MN|ML|MZ|NL|OD|PB|RJ|SK|TN|TS|TG|TR|UP|UK|WB)';
   
-  // Standard plate: State (2) + District (2) + Series (0-2) + Number (4)
-  static const String _standardPlateRegexStr = _stateRegexStr + r'[0-9]{2}[A-Z]{0,2}[0-9]{4}';
+  // Standard plate: State (2) + District (2) + Series (0-2) + Number (1-4)
+  static const String _standardPlateRegexStr = _stateRegexStr + r'[0-9]{2}[A-Z]{0,2}[0-9]{1,4}';
   
   // Bharat Series: Year (2) + BH + Number (4) + Letters (1-2)
   static const String _bhSeriesRegexStr = r'[0-9]{2}BH[0-9]{4}[A-Z]{1,2}';
   
   /// Validates if the string matches a valid number plate format.
   bool isValidPlate(String plate) {
-    if (plate.length < 6 || plate.length > 11) return false;
+    if (plate.length < 4 || plate.length > 11) return false;
     
     final RegExp exactPlateRegex = RegExp('^($_standardPlateRegexStr|$_bhSeriesRegexStr)\$');
     return exactPlateRegex.hasMatch(plate);
@@ -70,15 +70,79 @@ class OcrService {
       cleaned = cleaned.substring(3);
     }
     
-    // Attempt to fix common OCR mistakes based on position (0->O, 1->I, 5->S, 8->B)
-    // Only if it's not a BH series (which starts with digits)
-    if (cleaned.length >= 2 && !RegExp(r'^[0-9]{2}BH').hasMatch(cleaned)) {
+    // Detect if this is likely a BH series plate
+    bool isLikelyBH = cleaned.length >= 4 && (
+      cleaned.substring(2, 4) == 'BH' || 
+      cleaned.substring(2, 4) == '8H' || 
+      cleaned.substring(2, 4) == 'B4' || 
+      cleaned.substring(2, 4) == '84' ||
+      RegExp(r'^[0-9OISBGZ]{2}BH').hasMatch(cleaned)
+    );
+
+    if (isLikelyBH) {
+      // Fix YY (Year) -> digits
+      String year = cleaned.substring(0, 2)
+          .replaceAll('O', '0')
+          .replaceAll('I', '1')
+          .replaceAll('S', '5')
+          .replaceAll('B', '8')
+          .replaceAll('G', '6')
+          .replaceAll('Z', '2');
+          
+      // Force 'BH'
+      String series = 'BH';
+      
+      // Fix NNNN (Numbers) -> digits, and LL (Letters) -> letters
+      String rest = cleaned.substring(4);
+      if (rest.length >= 4) {
+        String numbers = rest.substring(0, 4)
+            .replaceAll('O', '0')
+            .replaceAll('I', '1')
+            .replaceAll('S', '5')
+            .replaceAll('B', '8')
+            .replaceAll('G', '6')
+            .replaceAll('Z', '2');
+            
+        String letters = rest.substring(4)
+            .replaceAll('0', 'O')
+            .replaceAll('1', 'I')
+            .replaceAll('5', 'S')
+            .replaceAll('8', 'B')
+            .replaceAll('6', 'G')
+            .replaceAll('7', 'T')
+            .replaceAll('9', 'G');
+            
+        cleaned = year + series + numbers + letters;
+      } else {
+        cleaned = year + series + rest;
+      }
+    } 
+    // Otherwise, assume it's a Standard Plate and fix state/district codes
+    else if (cleaned.length >= 2) {
       String stateCode = cleaned.substring(0, 2)
           .replaceAll('0', 'O')
           .replaceAll('1', 'I')
           .replaceAll('5', 'S')
-          .replaceAll('8', 'B');
-      cleaned = stateCode + cleaned.substring(2);
+          .replaceAll('8', 'B')
+          .replaceAll('6', 'G')
+          .replaceAll('C', 'G')
+          .replaceAll('7', 'T')
+          .replaceAll('9', 'G');
+          
+      // Fix district code (should be numbers)
+      String rest = cleaned.substring(2);
+      if (rest.length >= 2) {
+        String districtCode = rest.substring(0, 2)
+            .replaceAll('O', '0')
+            .replaceAll('I', '1')
+            .replaceAll('S', '5')
+            .replaceAll('B', '8')
+            .replaceAll('G', '6')
+            .replaceAll('Z', '2');
+        cleaned = stateCode + districtCode + rest.substring(2);
+      } else {
+        cleaned = stateCode + rest;
+      }
     }
 
     final RegExp extractRegex = RegExp('($_standardPlateRegexStr|$_bhSeriesRegexStr)');
