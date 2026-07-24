@@ -5,6 +5,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../controllers/scanner_controller.dart';
 import 'diagnostics_screen.dart';
 import '../widgets/manual_search_dialog.dart';
+import '../../vehicles/screens/add_vehicle_screen.dart';
+import '../../vehicles/screens/edit_vehicle_screen.dart';
+import '../../vehicles/repository/vehicle_repository.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class ScannerScreen extends ConsumerStatefulWidget {
@@ -152,93 +155,217 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
           
           // Result Dialog Overlay
           if (scannerState.lastLogResult != null)
-            Container(
-              color: Colors.black54,
-              child: Center(
-                child: Card(
-                  margin: const EdgeInsets.all(32),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          scannerState.isUnknown ? Icons.warning : Icons.check_circle,
-                          color: scannerState.isUnknown ? Colors.orange : Colors.green,
-                          size: 64,
-                        ),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: scannerState.isUnknown ? Colors.red.withValues(alpha: 0.2) : Colors.green.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
+            if (scannerState.isManualSearch)
+              Container(
+                color: Colors.black54,
+                child: Center(
+                  child: Card(
+                    margin: const EdgeInsets.all(32),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            scannerState.isUnknown ? Icons.warning : Icons.check_circle,
+                            color: scannerState.isUnknown ? Colors.orange : Colors.green,
+                            size: 64,
                           ),
-                          child: Text(
-                            scannerState.isUnknown ? 'UNKNOWN VEHICLE' : 'REGISTERED VEHICLE',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: scannerState.isUnknown ? Colors.red[800] : Colors.green[800],
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: scannerState.isUnknown ? Colors.red.withValues(alpha: 0.2) : Colors.green.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              scannerState.isUnknown ? 'UNKNOWN VEHICLE' : 'REGISTERED VEHICLE',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: scannerState.isUnknown ? Colors.red[800] : Colors.green[800],
+                              ),
                             ),
                           ),
+                          const SizedBox(height: 24),
+                          Text('Vehicle Number: ${scannerState.lastLogResult!.vehicleNumber}',
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          if (!scannerState.isUnknown) ...[
+                            Text('Owner Name: ${scannerState.lastLogResult!.ownerName ?? "-"}',
+                                style: const TextStyle(fontSize: 16)),
+                            Text('Employee ID: ${scannerState.lastLogResult!.employeeId ?? "-"}',
+                                style: const TextStyle(fontSize: 16)),
+                            if (scannerState.lastLogResult!.phoneNumber != null && 
+                                scannerState.lastLogResult!.phoneNumber!.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              ElevatedButton.icon(
+                                onPressed: () async {
+                                  final url = Uri.parse('tel:${scannerState.lastLogResult!.phoneNumber!}');
+                                  if (await canLaunchUrl(url)) {
+                                    await launchUrl(url);
+                                  }
+                                },
+                                icon: const Icon(Icons.call),
+                                label: Text('Call ${scannerState.lastLogResult!.phoneNumber!}'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.green,
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ],
+                          const SizedBox(height: 8),
+                          Text('Scan Date: ${scannerState.lastLogResult!.scanDate}',
+                              style: const TextStyle(fontSize: 14, color: Colors.grey)),
+                          const SizedBox(height: 16),
+                          
+                          // Performance Metrics
+                          if (scannerState.latestDetection != null)
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.grey[200],
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Column(
+                                children: [
+                                  const Text('AI Performance Metrics', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                  Text('Detection: ${scannerState.latestDetection!.inferenceTimeMs}ms', style: const TextStyle(fontSize: 11)),
+                                  if (scannerState.latestDetection!.ocrTimeMs != null)
+                                    Text('OCR + Preprocess: ${scannerState.latestDetection!.ocrTimeMs}ms', style: const TextStyle(fontSize: 11)),
+                                ],
+                              ),
+                            ),
+                            
+                          const SizedBox(height: 24),
+                          ElevatedButton(
+                            onPressed: () {
+                              ref.read(scannerControllerProvider.notifier).clearResult();
+                            },
+                            child: const Text('Continue Scanning'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Positioned(
+                bottom: 80,
+                left: 16,
+                right: 16,
+                child: GestureDetector(
+                  onTap: () async {
+                    // Clear the scanner UI first
+                    ref.read(scannerControllerProvider.notifier).clearResult();
+
+                    if (scannerState.isUnknown) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AddVehicleScreen(
+                            initialVehicleNumber: scannerState.lastLogResult!.vehicleNumber,
+                          ),
                         ),
-                        const SizedBox(height: 24),
-                        Text('Vehicle Number: ${scannerState.lastLogResult!.vehicleNumber}',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        if (!scannerState.isUnknown) ...[
-                          Text('Owner Name: ${scannerState.lastLogResult!.ownerName ?? "-"}',
-                              style: const TextStyle(fontSize: 16)),
-                          Text('Employee ID: ${scannerState.lastLogResult!.employeeId ?? "-"}',
-                              style: const TextStyle(fontSize: 16)),
-                          if (scannerState.lastLogResult!.phoneNumber != null && 
-                              scannerState.lastLogResult!.phoneNumber!.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            ElevatedButton.icon(
+                      );
+                    } else {
+                      final repo = ref.read(vehicleRepositoryProvider);
+                      final vehicle = await repo.getVehicleByNumber(scannerState.lastLogResult!.vehicleNumber);
+                      if (vehicle != null && mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => EditVehicleScreen(vehicle: vehicle),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: Card(
+                    elevation: 8,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: scannerState.isUnknown ? Colors.orange.withValues(alpha: 0.1) : Colors.green.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            scannerState.isUnknown ? Icons.warning_rounded : Icons.check_circle_rounded,
+                            color: scannerState.isUnknown ? Colors.orange : Colors.green,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                scannerState.isUnknown ? 'UNKNOWN' : 'REGISTERED',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                  color: scannerState.isUnknown ? Colors.red[700] : Colors.green[700],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  scannerState.lastLogResult!.vehicleNumber,
+                                  style: const TextStyle(
+                                    fontSize: 20, 
+                                    fontWeight: FontWeight.bold, 
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              if (!scannerState.isUnknown && scannerState.lastLogResult!.ownerName != null) ...[
+                                const SizedBox(height: 2),
+                                Text(scannerState.lastLogResult!.ownerName!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 14, color: Colors.grey[700])),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (!scannerState.isUnknown &&
+                            scannerState.lastLogResult!.phoneNumber != null &&
+                            scannerState.lastLogResult!.phoneNumber!.isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(left: 8, right: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: IconButton(
+                              icon: const Icon(Icons.call, color: Colors.green, size: 24),
                               onPressed: () async {
                                 final url = Uri.parse('tel:${scannerState.lastLogResult!.phoneNumber!}');
                                 if (await canLaunchUrl(url)) {
                                   await launchUrl(url);
                                 }
                               },
-                              icon: const Icon(Icons.call),
-                              label: Text('Call ${scannerState.lastLogResult!.phoneNumber!}'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.green,
-                                foregroundColor: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ],
-                        const SizedBox(height: 8),
-                        Text('Scan Date: ${scannerState.lastLogResult!.scanDate}',
-                            style: const TextStyle(fontSize: 14, color: Colors.grey)),
-                        const SizedBox(height: 16),
-                        
-                        // Performance Metrics
-                        if (scannerState.latestDetection != null)
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Colors.grey[200],
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Column(
-                              children: [
-                                const Text('AI Performance Metrics', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                                Text('Detection: ${scannerState.latestDetection!.inferenceTimeMs}ms', style: const TextStyle(fontSize: 11)),
-                                if (scannerState.latestDetection!.ocrTimeMs != null)
-                                  Text('OCR + Preprocess: ${scannerState.latestDetection!.ocrTimeMs}ms', style: const TextStyle(fontSize: 11)),
-                              ],
                             ),
                           ),
-                          
-                        const SizedBox(height: 24),
-                        ElevatedButton(
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: const Icon(Icons.arrow_forward_ios, color: Colors.grey, size: 20),
                           onPressed: () {
                             ref.read(scannerControllerProvider.notifier).clearResult();
                           },
-                          child: const Text('Continue Scanning'),
                         ),
                       ],
                     ),

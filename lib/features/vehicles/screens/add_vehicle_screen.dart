@@ -5,7 +5,9 @@ import '../models/vehicle_model.dart';
 import '../controllers/vehicle_controller.dart';
 
 class AddVehicleScreen extends ConsumerStatefulWidget {
-  const AddVehicleScreen({Key? key}) : super(key: key);
+  final String? initialVehicleNumber;
+
+  const AddVehicleScreen({Key? key, this.initialVehicleNumber}) : super(key: key);
 
   @override
   ConsumerState<AddVehicleScreen> createState() => _AddVehicleScreenState();
@@ -13,12 +15,28 @@ class AddVehicleScreen extends ConsumerStatefulWidget {
 
 class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _numberController = TextEditingController();
+  late final TextEditingController _numberController;
   final _ownerController = TextEditingController();
   final _empIdController = TextEditingController();
+  final _phoneController = TextEditingController();
   String _selectedVehicleType = '4-Wheeler';
 
+  @override
+  void initState() {
+    super.initState();
+    _numberController = TextEditingController(text: widget.initialVehicleNumber ?? '');
+  }
+
   final List<String> _vehicleTypes = ['2-Wheeler', '3-Wheeler', '4-Wheeler', 'Truck', 'Other'];
+
+  @override
+  void dispose() {
+    _numberController.dispose();
+    _ownerController.dispose();
+    _empIdController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +69,12 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
                     controller: _empIdController,
                     decoration: const InputDecoration(labelText: 'Employee ID'),
                     validator: (val) => val == null || val.isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _phoneController,
+                    decoration: const InputDecoration(labelText: 'Phone Number (Optional)'),
+                    keyboardType: TextInputType.phone,
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
@@ -93,6 +117,7 @@ class _AddVehicleScreenState extends ConsumerState<AddVehicleScreen> {
         vehicleNumber: _numberController.text.trim().toUpperCase(),
         ownerName: _ownerController.text.trim(),
         employeeId: _empIdController.text.trim(),
+        phoneNumber: _phoneController.text.trim(),
         vehicleType: _selectedVehicleType,
         status: 'Active',
         createdDate: DateFormat('dd-MM-yyyy').format(DateTime.now()),

@@ -47,6 +47,7 @@ class ScannerState {
   final bool isProcessing;
   final ScanLog? lastLogResult;
   final bool isUnknown;
+  final bool isManualSearch;
   final DetectionResult? latestDetection;
   final DiagnosticsData diagnostics;
   
@@ -54,6 +55,7 @@ class ScannerState {
     this.isProcessing = false, 
     this.lastLogResult, 
     this.isUnknown = false,
+    this.isManualSearch = false,
     this.latestDetection,
     DiagnosticsData? diagnostics,
   }) : diagnostics = diagnostics ?? DiagnosticsData();
@@ -62,6 +64,7 @@ class ScannerState {
     bool? isProcessing, 
     ScanLog? lastLogResult, 
     bool? isUnknown,
+    bool? isManualSearch,
     DetectionResult? latestDetection,
     DiagnosticsData? diagnostics,
     bool clearLog = false,
@@ -71,6 +74,7 @@ class ScannerState {
       isProcessing: isProcessing ?? this.isProcessing,
       lastLogResult: clearLog ? null : (lastLogResult ?? this.lastLogResult),
       isUnknown: isUnknown ?? this.isUnknown,
+      isManualSearch: isManualSearch ?? this.isManualSearch,
       latestDetection: clearDetection ? null : (latestDetection ?? this.latestDetection),
       diagnostics: diagnostics ?? this.diagnostics,
     );
@@ -147,6 +151,7 @@ class ScannerController extends StateNotifier<ScannerState> {
       isProcessing: false,
       lastLogResult: log,
       isUnknown: isUnknown,
+      isManualSearch: true,
     );
   }
 
@@ -246,8 +251,17 @@ class ScannerController extends StateNotifier<ScannerState> {
           isProcessing: false,
           lastLogResult: scanLog,
           isUnknown: isUnknown,
+          isManualSearch: false,
         );
+
+        // Auto dismiss after 15 seconds for camera scan
+        Future.delayed(const Duration(seconds: 15), () {
+          if (state.lastLogResult == scanLog) {
+            clearResult();
+          }
+        });
       } else {
+        _isProcessingFrame = false;
         state = state.copyWith(isProcessing: false);
       }
     } catch (e) {
