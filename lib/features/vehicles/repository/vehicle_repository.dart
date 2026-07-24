@@ -76,10 +76,37 @@ class VehicleRepository {
   // Scan Logs
   Future<int> insertScanLog(ScanLog log) async {
     Database db = await _dbHelper.database;
-    return await db.insert(
+    
+    // Extract just the date part (dd-MM-yyyy) from the full date-time string
+    String datePart = log.scanDate.substring(0, 10);
+    
+    // Check if a log for this vehicle already exists on this specific day WITH THE SAME STATUS
+    List<Map<String, dynamic>> existingLogs = await db.query(
       DatabaseHelper.tableScanLogs,
-      log.toMap(),
+      where: 'vehicle_number = ? AND scan_date LIKE ? AND scan_result = ?',
+      whereArgs: [log.vehicleNumber, '$datePart%', log.scanResult],
     );
+
+    if (existingLogs.isNotEmpty) {
+      // Update the existing record with the new, latest time, but preserve the original scan_result
+      return await db.update(
+        DatabaseHelper.tableScanLogs,
+        {
+          'scan_date': log.scanDate,
+          'owner_name': log.ownerName,
+          'employee_id': log.employeeId,
+          'phone_number': log.phoneNumber,
+        },
+        where: 'id = ?',
+        whereArgs: [existingLogs.first['id']],
+      );
+    } else {
+      // Insert a brand new log
+      return await db.insert(
+        DatabaseHelper.tableScanLogs,
+        log.toMap(),
+      );
+    }
   }
 
   Future<List<ScanLog>> getScanLogs() async {
