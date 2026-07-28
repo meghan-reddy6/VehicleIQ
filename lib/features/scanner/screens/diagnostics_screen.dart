@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/scanner_controller.dart';
+import '../../../core/services/performance_tracker.dart';
 
 class DiagnosticsScreen extends ConsumerWidget {
   const DiagnosticsScreen({super.key});
@@ -9,6 +10,7 @@ class DiagnosticsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(scannerControllerProvider);
     final diag = state.diagnostics;
+    final tracker = PerformanceTracker.instance;
 
     return Scaffold(
       appBar: AppBar(
@@ -18,6 +20,12 @@ class DiagnosticsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16.0),
         children: [
+          _buildCard('App Startup Metrics', [
+            _buildRow('Launch to Camera Ready', tracker.launchToCameraMs != null ? '${tracker.launchToCameraMs} ms' : 'N/A'),
+            _buildRow('Camera to First Inference', tracker.cameraToInferenceMs != null ? '${tracker.cameraToInferenceMs} ms' : 'N/A'),
+            _buildRow('Total Launch to Capture', tracker.launchToCaptureMs != null ? '${tracker.launchToCaptureMs} ms' : 'Waiting...'),
+          ]),
+          const SizedBox(height: 16),
           _buildCard('Model Info', [
             _buildRow('Model Loaded', diag.modelLoaded ? 'Yes' : 'No', diag.modelLoaded ? Colors.green : Colors.red),
             _buildRow('Interpreter Status', diag.interpreterStatus, diag.interpreterStatus == 'OK' ? Colors.green : Colors.red),

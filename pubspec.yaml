@@ -26,6 +26,7 @@ dependencies:
   excel: ^4.0.6
   url_launcher: ^6.3.2
   share_plus: ^12.0.2
+  ffi: ^2.2.0
 
 dev_dependencies:
   flutter_test:

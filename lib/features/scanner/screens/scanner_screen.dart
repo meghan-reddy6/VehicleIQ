@@ -6,6 +6,7 @@ import '../controllers/scanner_controller.dart';
 import 'diagnostics_screen.dart';
 import '../widgets/manual_search_dialog.dart';
 import '../../vehicles/screens/add_vehicle_screen.dart';
+import '../../../core/services/performance_tracker.dart';
 import '../../vehicles/screens/edit_vehicle_screen.dart';
 import '../../vehicles/repository/vehicle_repository.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -61,12 +62,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
         );
 
         await _cameraController!.initialize();
-        if (!mounted) return;
-
-        setState(() {
-          _isCameraInitialized = true;
-        });
-
+        if (mounted) {
+          setState(() {
+            _isCameraInitialized = true;
+          });
+          PerformanceTracker.instance.recordCameraInitComplete();
+        }
         _cameraController!.startImageStream((CameraImage image) {
           if (!mounted) return;
           ref.read(scannerControllerProvider.notifier).processCameraFrame(image);
@@ -138,14 +139,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
           // Performance Overlay
           if (_isCameraInitialized && _cameraController != null)
             Positioned(
-              top: 10,
+              top: 80, // Moved down to make room for toggle
               left: 10,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: Colors.black54,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white24),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,6 +161,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
                 ),
               ),
             ),
+            
+          // Dynamic Bounding Box
             
           // Dynamic Bounding Box
           if (scannerState.latestDetection != null && _cameraController != null)

@@ -1,9 +1,12 @@
-  import 'dart:math';
+import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ffi';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
+import 'package:ffi/ffi.dart';
+import '../../../core/services/native_image_utils.dart';
 
 final imagePreprocessingServiceProvider = Provider<ImagePreprocessingService>((ref) {
   return ImagePreprocessingService();
@@ -13,22 +16,50 @@ class ImagePreprocessingService {
   
   /// Preprocesses the CameraImage for TFLite inference.
   Future<Float32List> preprocessForTflite(CameraImage image, int targetWidth, int targetHeight, bool isNCHW) async {
-    // Deep copy planes synchronously to avoid use-after-free segfaults when CameraImage is recycled
-    final planesCopy = image.planes.map((p) => {
-      'bytes': Uint8List.fromList(p.bytes),
-      'bytesPerRow': p.bytesPerRow,
-      'bytesPerPixel': p.bytesPerPixel,
-    }).toList();
+    final yPlane = image.planes[0];
+    final uPlane = image.planes[1];
+    final vPlane = image.planes[2];
 
-    // Offload to isolate
-    return await compute(_processForTfliteIsolate, {
-      'planes': planesCopy,
-      'width': image.width,
-      'height': image.height,
-      'targetWidth': targetWidth,
-      'targetHeight': targetHeight,
-      'isNCHW': isNCHW,
-    });
+    final yLength = yPlane.bytes.length;
+    final uLength = uPlane.bytes.length;
+    final vLength = vPlane.bytes.length;
+    final outLength = targetWidth * targetHeight * 3;
+
+    final Pointer<Uint8> yPtr = malloc.allocate<Uint8>(yLength);
+    final Pointer<Uint8> uPtr = malloc.allocate<Uint8>(uLength);
+    final Pointer<Uint8> vPtr = malloc.allocate<Uint8>(vLength);
+    final Pointer<Float> outPtr = malloc.allocate<Float>(outLength * 4);
+
+    try {
+      yPtr.asTypedList(yLength).setAll(0, yPlane.bytes);
+      uPtr.asTypedList(uLength).setAll(0, uPlane.bytes);
+      vPtr.asTypedList(vLength).setAll(0, vPlane.bytes);
+
+      NativeImageUtils.preprocessYuvForTflite(
+        yPtr,
+        uPtr,
+        vPtr,
+        image.width,
+        image.height,
+        yPlane.bytesPerRow,
+        uPlane.bytesPerRow,
+        uPlane.bytesPerPixel ?? 1,
+        targetWidth,
+        targetHeight,
+        isNCHW ? 1 : 0,
+        outPtr,
+      );
+
+      return Float32List.fromList(outPtr.asTypedList(outLength));
+    } catch(e) {
+       print("Native Image Utils Error: $e");
+       return Float32List(0);
+    } finally {
+      malloc.free(yPtr);
+      malloc.free(uPtr);
+      malloc.free(vPtr);
+      malloc.free(outPtr);
+    }
   }
 
   /// Extracts the plate region, crops, enhances contrast, and converts to grayscale.
@@ -151,6 +182,7 @@ Uint8List? _processForOcrIsolate(Map<String, dynamic> params) {
   int rotW = height;
   int rotH = width;
   
+  // Add margins to ensure text isn't cut off
   int marginW = (cropW * 0.4).round();
   int marginH = (cropH * 0.5).round();
   

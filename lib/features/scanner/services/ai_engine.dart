@@ -4,6 +4,7 @@ import 'plate_detection_service.dart';
 import 'ocr_service.dart';
 import 'image_preprocessing_service.dart';
 import '../models/detection_result.dart';
+import 'package:intl/intl.dart';
 
 final aiEngineProvider = Provider<AIEngine>((ref) {
   return AIEngine(
@@ -59,13 +60,26 @@ class AIEngine {
     _knownPlates = plates;
   }
 
+  int _lastLogTimeMs = 0;
+
   /// Processes a single camera frame to detect and read a number plate.
   /// Returns a DetectionResult if a stable plate is found, null otherwise.
   Future<DetectionResult?> processFrame(CameraImage image) async {
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
+    final bool shouldLog = (nowMs - _lastLogTimeMs) >= 1000;
+    if (shouldLog) {
+      _lastLogTimeMs = nowMs;
+      print('SCANNER_DEBUG: [${DateFormat('HH:mm:ss.SSS').format(DateTime.now())}] Camera detected frame (Auto Mode)');
+    }
+    
     // 1. Detect plate in the frame using TFLite
     DetectionResult? detection = await plateDetectionService.detectPlate(image);
     
     if (detection != null) {
+      if (shouldLog) {
+        print('SCANNER_DEBUG: [${DateFormat('HH:mm:ss.SSS').format(DateTime.now())}] AI inference completed (${detection.inferenceTimeMs} ms)');
+      }
+      
       // 2. Preprocess: Crop and enhance image for OCR
       final croppedBytes = await preprocessingService.preparePlateForOcr(
         image, 
@@ -76,10 +90,18 @@ class AIEngine {
       );
       
       if (croppedBytes != null) {
+        if (shouldLog) {
+          print('SCANNER_DEBUG: [${DateFormat('HH:mm:ss.SSS').format(DateTime.now())}] OCR process started');
+        }
+        
         // 3. Extract text from the plate using ML Kit OCR
         final ocrStartTime = DateTime.now().millisecondsSinceEpoch;
         final extractedText = await ocrService.extractNumber(croppedBytes);
         final ocrTimeMs = DateTime.now().millisecondsSinceEpoch - ocrStartTime;
+        
+        if (shouldLog) {
+          print('SCANNER_DEBUG: [${DateFormat('HH:mm:ss.SSS').format(DateTime.now())}] OCR process completed ($ocrTimeMs ms)');
+        }
         
         if (extractedText != null && ocrService.isValidPlate(extractedText)) {
           

@@ -6,6 +6,7 @@ import '../../vehicles/repository/vehicle_repository.dart';
 import '../../history/models/scan_log_model.dart';
 import '../../history/controllers/history_controller.dart';
 import 'package:intl/intl.dart';
+import '../../../core/services/performance_tracker.dart';
 
 final scannerControllerProvider = StateNotifierProvider<ScannerController, ScannerState>((ref) {
   return ScannerController(
@@ -123,8 +124,9 @@ class ScannerController extends StateNotifier<ScannerState> {
   
   // Frame Throttling
   int _frameCount = 0;
-  static const int framesToSkip = 15; // Increased to prevent thermal throttling on continuous YOLO inference
+  static const int framesToSkip = 2; // Process 1 out of every 3 frames
   int _lastFrameTimestamp = 0;
+  int _lastRealtimeLog = 0;
 
   // Duplicate Prevention
   String? _lastLoggedPlate;
@@ -231,7 +233,18 @@ class ScannerController extends StateNotifier<ScannerState> {
     state = state.copyWith(isProcessing: true);
 
     try {
-      final DetectionResult? detection = await _aiEngine.processFrame(image);
+      DetectionResult? detection;
+      
+      PerformanceTracker.instance.recordFirstInference();
+      detection = await _aiEngine.processFrame(image);
+
+      final int nowMs = DateTime.now().millisecondsSinceEpoch;
+      bool shouldPrintRealtime = (nowMs - _lastRealtimeLog > 1000);
+      
+      if (shouldPrintRealtime) {
+         _lastRealtimeLog = nowMs;
+      }  
+      
       final int processEndTime = DateTime.now().millisecondsSinceEpoch;
       final int totalTime = processEndTime - processStartTime;
       
@@ -271,6 +284,7 @@ class ScannerController extends StateNotifier<ScannerState> {
         }
 
         _scannerActive = false; // Pause scanning while showing result
+        PerformanceTracker.instance.recordFirstSuccessfulCapture();
         _lastLoggedPlate = detectedNumber;
         _lastLoggedTime = DateTime.now();
 
@@ -283,12 +297,12 @@ class ScannerController extends StateNotifier<ScannerState> {
         final dbTime = DateTime.now().millisecondsSinceEpoch - dbStartTime;
         
         // Print clean summary only on successful scans
-        print('SCANNER_DEBUG: --- Successful Scan ---');
+        print('SCANNER_DEBUG: --- Successful Scan Pipeline ---');
         print('SCANNER_DEBUG: Plate: $detectedNumber');
-        print('SCANNER_DEBUG: Inference: ${detection.inferenceTimeMs} ms');
-        print('SCANNER_DEBUG: OCR Engine: ${detection.ocrTimeMs} ms');
+        print('SCANNER_DEBUG: AI Inference: ${detection.inferenceTimeMs} ms');
+        print('SCANNER_DEBUG: OCR Process: ${detection.ocrTimeMs} ms');
         print('SCANNER_DEBUG: DB Lookup: $dbTime ms');
-        print('SCANNER_DEBUG: Total Pipeline: ${totalTime + dbTime} ms');
+        print('SCANNER_DEBUG: Total Pipeline Time: ${totalTime + dbTime} ms');
         print('SCANNER_DEBUG: -------------------------');
 
         // Update diag with dbTime

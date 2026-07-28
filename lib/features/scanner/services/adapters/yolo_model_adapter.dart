@@ -33,9 +33,62 @@ class YoloModelAdapter implements ModelAdapter {
       _inputHeight = config['input_height'] ?? 320;
 
       try {
-        final options = InterpreterOptions();
-        options.threads = 4;
-        _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite', options: options);
+        bool modelLoaded = false;
+
+        // 1. Try NNAPI (NPU)
+        if (Platform.isAndroid && !modelLoaded) {
+          try {
+            final nnapiOptions = InterpreterOptions()..threads = 4;
+            nnapiOptions.useNnApiForAndroid = true;
+            _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite', options: nnapiOptions);
+            modelLoaded = true;
+            print('Successfully loaded model using NNAPI (NPU).');
+          } catch (e) {
+            print('NNAPI (NPU) Failed: $e');
+          }
+        }
+
+        // 2. Try GPU Delegate V2
+        if (!modelLoaded) {
+          try {
+            final gpuOptions = InterpreterOptions()..threads = 4;
+            if (Platform.isAndroid) {
+              gpuOptions.addDelegate(GpuDelegateV2(
+                options: GpuDelegateOptionsV2(
+                  isPrecisionLossAllowed: true, // Allow precision loss for speed/compatibility
+                ),
+              ));
+            } else if (Platform.isIOS) {
+              gpuOptions.addDelegate(GpuDelegate());
+            }
+            _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite', options: gpuOptions);
+            modelLoaded = true;
+            print('Successfully loaded model using GPU Delegate.');
+          } catch (e) {
+            print('GPU Delegate Failed: $e');
+          }
+        }
+
+        // 3. Try XNNPack CPU Delegate
+        if (!modelLoaded) {
+          try {
+            final xnnOptions = InterpreterOptions()..threads = 4;
+            xnnOptions.addDelegate(XNNPackDelegate());
+            _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite', options: xnnOptions);
+            modelLoaded = true;
+            print('Successfully loaded model using XNNPack CPU Delegate.');
+          } catch (e) {
+            print('XNNPack Delegate Failed: $e');
+          }
+        }
+
+        // 4. Fallback to Standard CPU
+        if (!modelLoaded) {
+          final cpuOptions = InterpreterOptions()..threads = 4;
+          _interpreter = await Interpreter.fromAsset('assets/models/plate_detector.tflite', options: cpuOptions);
+          print('Successfully loaded model using Standard CPU.');
+        }
+        
         _isolateInterpreter = await IsolateInterpreter.create(address: _interpreter!.address);
       } catch (e) {
         print("YOLO Model file missing or invalid. Operating in mock mode. Error: $e");

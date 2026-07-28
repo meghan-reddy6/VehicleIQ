@@ -7,7 +7,10 @@ import 'features/vehicles/screens/vehicles_screen.dart';
 import 'features/history/screens/history_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
 
+import 'core/services/performance_tracker.dart';
+
 void main() {
+  PerformanceTracker.instance.recordAppLaunch();
   WidgetsFlutterBinding.ensureInitialized();
   runApp(
     const ProviderScope(

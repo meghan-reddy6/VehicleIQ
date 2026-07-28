@@ -110,7 +110,9 @@ class OcrService {
             .replaceAll('8', 'B')
             .replaceAll('6', 'G')
             .replaceAll('7', 'T')
-            .replaceAll('9', 'G');
+            .replaceAll('9', 'G')
+            .replaceAll('I', '') // Remove hallucinated 'I'
+            .replaceAll('O', ''); // Remove hallucinated 'O'
             
         cleaned = year + series + numbers + letters;
       } else {
@@ -118,39 +120,58 @@ class OcrService {
       }
     } 
     // Otherwise, assume it's a Standard Plate and fix state/district codes
-    else if (cleaned.length >= 2) {
+    else if (cleaned.length >= 4) {
       String stateCode = cleaned.substring(0, 2)
-          .replaceAll('0', 'O')
-          .replaceAll('1', 'I')
-          .replaceAll('5', 'S')
-          .replaceAll('8', 'B')
-          .replaceAll('6', 'G')
-          .replaceAll('C', 'G')
-          .replaceAll('7', 'T')
-          .replaceAll('9', 'G');
+          .replaceAll('0', 'O').replaceAll('1', 'I').replaceAll('5', 'S')
+          .replaceAll('8', 'B').replaceAll('6', 'G').replaceAll('C', 'G')
+          .replaceAll('7', 'T').replaceAll('9', 'G');
           
-      // Fix district code (should be numbers)
-      String rest = cleaned.substring(2);
-      if (rest.length >= 2) {
-        String districtCode = rest.substring(0, 2)
-            .replaceAll('O', '0')
-            .replaceAll('I', '1')
-            .replaceAll('S', '5')
-            .replaceAll('B', '8')
-            .replaceAll('G', '6')
-            .replaceAll('Z', '2');
-        cleaned = stateCode + districtCode + rest.substring(2);
-      } else {
-        cleaned = stateCode + rest;
+      String districtCode = cleaned.substring(2, 4)
+          .replaceAll('O', '0').replaceAll('I', '1').replaceAll('S', '5')
+          .replaceAll('B', '8').replaceAll('G', '6').replaceAll('Z', '2')
+          .replaceAll('Q', '0'); // Q is often confused for 0
+          
+      String rest = cleaned.substring(4);
+      
+      // The rest is Series (0-2 letters) + Number (1-4 digits).
+      // Find where the trailing digits start naturally.
+      int numStartIndex = rest.length;
+      while (numStartIndex > 0 && RegExp(r'[0-9]').hasMatch(rest[numStartIndex - 1])) {
+        numStartIndex--;
       }
+      
+      // If the OCR misread a letter as a number (e.g. Q->0, I->1), the trailing number block
+      // might be too long (e.g. 5 or 6 digits instead of max 4).
+      // Indian plates have a strict maximum of 4 digits at the end.
+      int trailingNumbersLength = rest.length - numStartIndex;
+      
+      int splitPoint = numStartIndex;
+      if (trailingNumbersLength > 4) {
+        // The number block is too long! The first few digits MUST be misread series letters.
+        // We push the split point forward so the number block is exactly 4 digits long.
+        splitPoint = rest.length - 4;
+      }
+      
+      String seriesCode = rest.substring(0, splitPoint)
+          .replaceAll('0', 'O').replaceAll('1', 'I').replaceAll('5', 'S')
+          .replaceAll('8', 'B').replaceAll('6', 'G');
+          
+      String numberCode = rest.substring(splitPoint)
+          .replaceAll('O', '0').replaceAll('I', '1').replaceAll('S', '5')
+          .replaceAll('B', '8').replaceAll('G', '6').replaceAll('Z', '2')
+          .replaceAll('Q', '0');
+          
+      cleaned = stateCode + districtCode + seriesCode + numberCode;
     }
 
+    // We use a non-anchored regex so that if the OCR reads 'KA19EQ1316IND' (reading the IND logo),
+    // it will match the valid plate and discard the trailing 'IND'.
     final RegExp extractRegex = RegExp('($_standardPlateRegexStr|$_bhSeriesRegexStr)');
     
     // First, try to match normally
     var match = extractRegex.firstMatch(cleaned);
     if (match != null) {
-      return match.group(0)!;
+      return match.group(1)!;
     }
     
     // Smart State Code Recovery
@@ -161,10 +182,9 @@ class OcrService {
     for (String letter in possibleMissingFirstLetters) {
       String testStr = letter + cleaned;
       var testMatch = extractRegex.firstMatch(testStr);
-      // Ensure the match actually starts exactly at the beginning of our test string
-      // so we don't accidentally match something deep inside.
-      if (testMatch != null && testMatch.start == 0) {
-        return testMatch.group(0)!;
+      // Ensure the match actually ends at the end of the string
+      if (testMatch != null) {
+        return testMatch.group(1)!;
       }
     }
     
