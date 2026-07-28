@@ -82,7 +82,7 @@ class YoloModelAdapter implements ModelAdapter {
     }
     
     // 2. Prepare Output Tensor
-    // YOLOv8 usually outputs [1, 4 + classes, 8400] for 1 class -> [1, 5, 8400]
+    // YOLOv11n usually outputs [1, 4 + classes, 8400] for 1 class -> [1, 5, 8400]
     // Or transposed: [1, 8400, 5]
     // We will allocate a flattened array to read safely.
     var outputTensor = _interpreter!.getOutputTensor(0);
@@ -179,7 +179,7 @@ Map<String, dynamic>? _parseYoloOutput(Map<String, dynamic> params) {
     }
 
     if (conf >= confThresh) {
-      // The YOLOv8 TFLite export is outputting normalized coordinates (0.0 to 1.0)
+      // The YOLOv11n TFLite export is outputting normalized coordinates (0.0 to 1.0)
       double xmin = xC - w / 2;
       double ymin = yC - h / 2;
       double xmax = xC + w / 2;

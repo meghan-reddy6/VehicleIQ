@@ -32,6 +32,7 @@ class DiagnosticsScreen extends ConsumerWidget {
           _buildCard('Performance Metrics', [
             _buildRow('Inference Time', '${diag.inferenceTime} ms'),
             _buildRow('OCR Time', '${diag.ocrTime} ms'),
+            _buildRow('DB Lookup Time', '${diag.dbTime} ms'),
             _buildRow('Total Processing Time', '${diag.totalTime} ms'),
             _buildRow('Current FPS', '${diag.fps.toStringAsFixed(1)} FPS'),
           ]),

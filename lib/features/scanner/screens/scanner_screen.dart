@@ -97,8 +97,26 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
       appBar: AppBar(
         title: const Text('Scanner'),
         actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.model_training),
+            tooltip: 'Switch AI Model',
+            onSelected: (String result) {
+              ref.read(scannerControllerProvider.notifier).switchModel(result);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Switched to ${result.toUpperCase()} model')),
+              );
+            },
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              CheckedPopupMenuItem<String>(
+                value: 'yolo',
+                checked: scannerState.diagnostics.modelType.toLowerCase() == 'yolo',
+                child: const Text('YOLOv11n Model'),
+              ),
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.bug_report),
+            tooltip: 'Detailed Diagnostics',
             onPressed: () {
               Navigator.push(
                 context,
@@ -116,6 +134,33 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> with WidgetsBindi
             CameraPreview(_cameraController!)
           else
             const Center(child: CircularProgressIndicator()),
+            
+          // Performance Overlay
+          if (_isCameraInitialized && _cameraController != null)
+            Positioned(
+              top: 10,
+              left: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Model: ${scannerState.diagnostics.modelType.toUpperCase()}', style: const TextStyle(color: Colors.greenAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 2),
+                    Text('Infer: ${scannerState.diagnostics.inferenceTime}ms', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    Text('OCR: ${scannerState.diagnostics.ocrTime}ms', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    Text('DB: ${scannerState.diagnostics.dbTime}ms', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    const SizedBox(height: 2),
+                    Text('Total: ${scannerState.diagnostics.totalTime}ms', style: const TextStyle(color: Colors.yellowAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+            ),
             
           // Dynamic Bounding Box
           if (scannerState.latestDetection != null && _cameraController != null)

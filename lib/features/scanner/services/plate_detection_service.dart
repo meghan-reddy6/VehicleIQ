@@ -19,6 +19,8 @@ class PlateDetectionService {
   bool _isInitialized = false;
   final ImagePreprocessingService _preprocessingService;
 
+  String _currentModelType = 'ssd';
+
   PlateDetectionService(this._preprocessingService);
 
   Future<void> initialize() async {
@@ -27,9 +29,9 @@ class PlateDetectionService {
         final configString = await rootBundle.loadString('assets/models/model_config.json');
         final config = jsonDecode(configString);
         
-        final String modelType = config['model_type'] ?? 'ssd';
+        _currentModelType = config['model_type'] ?? 'ssd';
         
-        if (modelType.toLowerCase() == 'yolo') {
+        if (_currentModelType.toLowerCase() == 'yolo') {
           _modelAdapter = YoloModelAdapter(_preprocessingService);
         } else {
           _modelAdapter = SsdModelAdapter(_preprocessingService);
@@ -42,6 +44,24 @@ class PlateDetectionService {
       }
     }
   }
+
+  Future<void> switchModel(String modelType) async {
+    if (modelType.toLowerCase() == _currentModelType.toLowerCase() && _isInitialized) return;
+    
+    await dispose();
+    _currentModelType = modelType.toLowerCase();
+    
+    if (_currentModelType == 'yolo') {
+      _modelAdapter = YoloModelAdapter(_preprocessingService);
+    } else {
+      _modelAdapter = SsdModelAdapter(_preprocessingService);
+    }
+    
+    await _modelAdapter!.loadModel();
+    _isInitialized = true;
+  }
+
+  String get currentModelType => _currentModelType;
 
   Future<void> dispose() async {
     await _modelAdapter?.dispose();

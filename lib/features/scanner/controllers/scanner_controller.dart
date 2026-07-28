@@ -24,6 +24,7 @@ class DiagnosticsData {
   final int inferenceTime;
   final int ocrTime;
   final int totalTime;
+  final int dbTime;
   final double fps;
   final double detectionConfidence;
   final String lastRecognizedPlate;
@@ -37,10 +38,41 @@ class DiagnosticsData {
     this.inferenceTime = 0,
     this.ocrTime = 0,
     this.totalTime = 0,
+    this.dbTime = 0,
     this.fps = 0.0,
     this.detectionConfidence = 0.0,
     this.lastRecognizedPlate = 'None',
   });
+
+  DiagnosticsData copyWith({
+    bool? modelLoaded,
+    String? interpreterStatus,
+    String? modelType,
+    String? inputTensorShape,
+    String? outputTensorShape,
+    int? inferenceTime,
+    int? ocrTime,
+    int? totalTime,
+    int? dbTime,
+    double? fps,
+    double? detectionConfidence,
+    String? lastRecognizedPlate,
+  }) {
+    return DiagnosticsData(
+      modelLoaded: modelLoaded ?? this.modelLoaded,
+      interpreterStatus: interpreterStatus ?? this.interpreterStatus,
+      modelType: modelType ?? this.modelType,
+      inputTensorShape: inputTensorShape ?? this.inputTensorShape,
+      outputTensorShape: outputTensorShape ?? this.outputTensorShape,
+      inferenceTime: inferenceTime ?? this.inferenceTime,
+      ocrTime: ocrTime ?? this.ocrTime,
+      totalTime: totalTime ?? this.totalTime,
+      dbTime: dbTime ?? this.dbTime,
+      fps: fps ?? this.fps,
+      detectionConfidence: detectionConfidence ?? this.detectionConfidence,
+      lastRecognizedPlate: lastRecognizedPlate ?? this.lastRecognizedPlate,
+    );
+  }
 }
 
 class ScannerState {
@@ -91,7 +123,7 @@ class ScannerController extends StateNotifier<ScannerState> {
   
   // Frame Throttling
   int _frameCount = 0;
-  static const int framesToSkip = 5;
+  static const int framesToSkip = 15; // Increased to prevent thermal throttling on continuous YOLO inference
   int _lastFrameTimestamp = 0;
 
   // Duplicate Prevention
@@ -118,6 +150,17 @@ class ScannerController extends StateNotifier<ScannerState> {
     _aiEngine.updateKnownPlates(knownPlates);
   }
 
+  Future<void> switchModel(String modelType) async {
+    state = state.copyWith(isProcessing: true);
+    await _aiEngine.plateDetectionService.switchModel(modelType);
+    state = state.copyWith(
+      isProcessing: false,
+      diagnostics: state.diagnostics.copyWith(
+        modelType: modelType.toUpperCase(),
+      ),
+    );
+  }
+
   void stopScanner() {
     _scannerActive = false;
   }
@@ -130,7 +173,12 @@ class ScannerController extends StateNotifier<ScannerState> {
     // Simulate slight delay for UI feedback
     await Future.delayed(const Duration(milliseconds: 300));
 
+    print('SCANNER_DEBUG: Triggering manual database lookup for $manualPlate...');
+    final dbStartTime = DateTime.now().millisecondsSinceEpoch;
     final vehicle = await _repository.getVehicleByNumber(manualPlate);
+    final dbTime = DateTime.now().millisecondsSinceEpoch - dbStartTime;
+    print('SCANNER_DEBUG: Manual Database Lookup Time: $dbTime ms');
+    
     final isUnknown = (vehicle == null);
 
     final log = ScanLog(
@@ -187,18 +235,17 @@ class ScannerController extends StateNotifier<ScannerState> {
       final int processEndTime = DateTime.now().millisecondsSinceEpoch;
       final int totalTime = processEndTime - processStartTime;
       
-      print('SCANNER_DEBUG: detection is ${detection != null ? 'FOUND (x:${detection.x}, y:${detection.y}, w:${detection.width}, h:${detection.height}, conf:${detection.confidence}, text:${detection.recognizedText})' : 'NULL'}');
-      
-      // Update Diagnostics
-      final diag = DiagnosticsData(
+      // Update Diagnostics (without dbTime yet)
+      DiagnosticsData diag = DiagnosticsData(
         modelLoaded: true,
         interpreterStatus: 'OK',
-        modelType: 'YOLOv8',
+        modelType: 'YOLOv11n',
         inputTensorShape: '[1, 640, 640, 3]',
         outputTensorShape: '[1, 5, 8400]',
         inferenceTime: detection?.inferenceTimeMs ?? 0,
         ocrTime: detection?.ocrTimeMs ?? 0,
         totalTime: totalTime,
+        dbTime: state.diagnostics.dbTime, // Preserve last dbTime
         fps: currentFps,
         detectionConfidence: detection != null ? detection.confidence : 0.0,
         lastRecognizedPlate: detection?.recognizedText ?? state.diagnostics.lastRecognizedPlate,
@@ -227,8 +274,38 @@ class ScannerController extends StateNotifier<ScannerState> {
         _lastLoggedPlate = detectedNumber;
         _lastLoggedTime = DateTime.now();
 
+        print('SCANNER_DEBUG: Triggering database lookup for $detectedNumber...');
+        final dbStartTime = DateTime.now().millisecondsSinceEpoch;
+        
         // Lookup in database
         final vehicle = await _repository.getVehicleByNumber(detectedNumber);
+        
+        final dbTime = DateTime.now().millisecondsSinceEpoch - dbStartTime;
+        
+        // Print clean summary only on successful scans
+        print('SCANNER_DEBUG: --- Successful Scan ---');
+        print('SCANNER_DEBUG: Plate: $detectedNumber');
+        print('SCANNER_DEBUG: Inference: ${detection.inferenceTimeMs} ms');
+        print('SCANNER_DEBUG: OCR Engine: ${detection.ocrTimeMs} ms');
+        print('SCANNER_DEBUG: DB Lookup: $dbTime ms');
+        print('SCANNER_DEBUG: Total Pipeline: ${totalTime + dbTime} ms');
+        print('SCANNER_DEBUG: -------------------------');
+
+        // Update diag with dbTime
+        diag = DiagnosticsData(
+          modelLoaded: diag.modelLoaded,
+          interpreterStatus: diag.interpreterStatus,
+          modelType: diag.modelType,
+          inputTensorShape: diag.inputTensorShape,
+          outputTensorShape: diag.outputTensorShape,
+          inferenceTime: diag.inferenceTime,
+          ocrTime: diag.ocrTime,
+          totalTime: diag.totalTime,
+          dbTime: dbTime,
+          fps: diag.fps,
+          detectionConfidence: diag.detectionConfidence,
+          lastRecognizedPlate: diag.lastRecognizedPlate,
+        );
         
         final isUnknown = vehicle == null;
         
@@ -254,9 +331,9 @@ class ScannerController extends StateNotifier<ScannerState> {
           isManualSearch: false,
         );
 
-        // Auto dismiss after 15 seconds for camera scan
-        Future.delayed(const Duration(seconds: 15), () {
-          if (state.lastLogResult == scanLog) {
+        // Auto dismiss after 10 seconds for camera scan
+        Future.delayed(const Duration(seconds: 10), () {
+          if (mounted && state.lastLogResult?.vehicleNumber == detectedNumber) {
             clearResult();
           }
         });
